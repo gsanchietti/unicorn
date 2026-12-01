@@ -36,6 +36,7 @@
 - **Sloppy taps:** a tap inside the picture's box that misses every region (on an ink line, in a gap, just outside) colors the nearest region, found by probing rings of points around the tap (see `Mural.hit`). Beyond the last ring nothing changes (a soft sparkle only).
 - **Stars:** 3 per finished picture, through `Core.addStars`, exactly once per opening of a picture (a `paid` flag, cleared when a picture is opened from the frames). Nothing is given per region.
 - **No undo.** She paints over a region with another pot, or cleans it with the sponge pot.
+- **Big clean button (owner, 2026-12-01):** a large `clean` button (a bucket of water) wipes the whole picture at once with a splash. So a slip of the finger never erases a finished picture, it works by **press and hold for 1 s**: a ring fills around the button while held, and letting go early does nothing. Then all regions fade back to the wall (0.6 s, `snd('wipe')`, a water splash), `colors = {}` is saved, and she starts fresh. Stars already given stay.
 - **Saved:** `bella.paintings`, written on pointer `up` when something changed and in `exit()`, never per frame and never per `move`. Read in try/catch; anything unexpected counts as unpainted.
 - **Navigation:**
   - `paint` has `home: 'street'`, `clock: false`, `music: 'paint'`;
@@ -84,7 +85,7 @@
 - **Scene state and flow** (`st.mode`):
   - `pick`: the six frames (thumbnails) on the cream wall, 2 x 3 in portrait, 3 x 2 in landscape, each at least `0.26 M` across; a finished picture has a small star on its frame. A tap on a frame: `snd('rustle')`, the picture opens (0.4 s zoom from its frame; instant with reduced motion) → `paint`.
   - `paint`: the picture `S` across, the pots, the `back` button.
-    - Pots: `color:*` (9), `rainbow`, `sponge`; the tool starts on `color:mushroom`. A tap on a pot selects it (`snd('plop')`, the pot hops and stays raised).
+    - Pots: `color:*` (9), `rainbow`, `sponge`, plus the separate `clean` button (hold 1 s, see Global Constraints); the tool starts on `color:mushroom`. A tap on a pot selects it (`snd('plop')`, the pot hops and stays raised).
     - Pointer `down` in the picture's box: `Mural.hit(pic, x, y, true)`. Pointer `move` of the same finger: `Mural.hit(pic, x, y, false)` (no nearest-region guess while dragging), and only when the region differs from the last one this stroke touched.
     - A hit sets `colors[id]`: the pot's color; for `rainbow` the next of `Mural.RAINBOW` (one step per region painted); for `sponge` it is deleted. If the value didn't change nothing else happens. Otherwise: the back fill canvas is recomposed with `Mural.paint` (`st.composes++`), the new fill spreads from the finger in a growing circle (0.35 s; instant with reduced motion), `snd('brush', colorIndex)` or `snd('wipe')`, a few sparkles in the color, Bella's horn glows.
     - When every region has a color and `paid` is not set: → `done`.
@@ -117,6 +118,7 @@
   - `a pot and a tap color a part`: tap `color:river`, tap a region's point: that region's `color === 'river'`, `composes` grew by 1, `Core.stars()` unchanged. Tap it again: `composes` unchanged.
   - `any color goes anywhere`: for each of the 9 colors, paint the same region: it takes each one, no errors.
   - `the rainbow pot steps through its colors`: paint 3 regions with `rainbow`: three different colors, each in `Mural.RAINBOW`.
+  - `holding the clean button wipes the picture`: paint 3 regions, press `clean` for 0.5 s and release: nothing changed. Press it for 1.2 s: every region `null`, `bella.paintings[pic]` is `{}`, stars unchanged.
   - `the sponge cleans a part`: paint, then sponge it: `color` is `null`, `filled` went down by 1, stars unchanged.
   - `a drag paints the parts it crosses`: pointer down on one region's point, move in steps to two others, up: all three have the color; `composes` grew by 3.
   - `a second finger does nothing`: finger 1 down on a region, finger 2 down on another: only the first is painted.
@@ -154,7 +156,7 @@
   - `pagi` (9): `body`, `ears`, `muzzle`, `collar`, `bee`, `wings`, `flower`, `hill`, `ball`.
 - Eyes, noses, smiles and white dotted trims are fixed details in the ink layer, so a face never disappears under a dark color.
 - The fill: flat color plus the pencil grain, a little lighter toward the region's edge if it stays cheap (it is drawn once per change).
-- Pots: round paint pots with the color brimming over, an ink outline; the rainbow pot with striped paint; the sponge as `Art.drawSponge`; `back` as a small frame with a picture.
+- Pots: round paint pots with the color brimming over, an ink outline; the rainbow pot with striped paint; the sponge as `Art.drawSponge`; `back` as a small frame with a picture; `clean` as a big bucket of water with a splash.
 - The street wall: a low cream garden wall with round stones on top, a painted flower or two, a pot and a brush leaning on it; lit softly at night. Its sign: a brush with a drop of paint.
 
 - [ ] **Step 1: Add** the sheet. Run it on the placeholders.
@@ -185,6 +187,6 @@
 
 ## Open questions for the owner (with defaults, so work isn't blocked)
 
-- **A way to wipe a whole picture at once.** Default: none; the sponge cleans part by part (dragging it cleans several), so a slip of the finger never erases a picture.
-- **Her pictures on the street.** Default: not in this step; the frames inside the place are the gallery. Later the street's wall could show her last picture.
-- **Stars for a picture finished again.** Default: 3 each time it is opened and filled completely, as every cake is loved in the bakery.
+- **A way to wipe a whole picture at once.** Owner (2026-12-01): yes, a big clean button. Ruled: press and hold 1 s, so a slip never erases a picture.
+- **Her pictures on the street.** Owner (2026-12-01): not now; the frames inside the place are the gallery. Later the street's wall could show her last picture.
+- **Stars for a picture finished again.** Owner (2026-12-01): yes, 3 each time it is opened and filled completely, as every cake is loved in the bakery.
