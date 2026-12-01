@@ -12,6 +12,11 @@
  * A finger down on a far cloud in the upper half of the sky squishes it (a boing,
  * Backdrop.squish); a place under the finger wins, and the finger still holds.
  *
+ * Life, nothing to tap: the fox's balloons sway, the clothesline flaps, Pagi sits
+ * by the house (a Town sprite, not a Friends one) and breathes while the bee flies
+ * a figure-eight by his head (by day), the mouse drifts over in its balloon,
+ * butterflies float.
+ *
  * Registers the 'street' scene with window.Core (home: 'title', day/night cycle
  * on, music: 'street'). enter({from}): from 'stars' Bella lands by the sky gate,
  * from 'bakery' at the bakery door, from 'pond' by the pond, from 'house' at the
@@ -81,11 +86,16 @@
     { kind: 'bush', f: 0.02, layer: 2 }, { kind: 'tree', f: 0.055, layer: 0 },
     { kind: 'flowers', f: 0.045, layer: 2 }, { kind: 'fox', f: 0.16, layer: 2, life: 'fox' },
     { kind: 'tree', f: 0.25, layer: 0 }, { kind: 'flowers', f: 0.39, layer: 2 },
-    { kind: 'tree', f: 0.42, layer: 0 }, { kind: 'clothesline', f: 0.59, layer: 0, life: 'flap' },
+    { kind: 'tree', f: 0.42, layer: 0 }, { kind: 'pagi', f: 0.548, layer: 2, life: 'pagi' },
+    { kind: 'clothesline', f: 0.59, layer: 0, life: 'flap' },
     { kind: 'bush', f: 0.765, layer: 2 }, { kind: 'tree', f: 0.79, layer: 0 },
     { kind: 'flowers', f: 0.8, layer: 2 }, { kind: 'bush', f: 0.98, layer: 2 }
   ];
   var FRONT = [0.03, 0.17, 0.3, 0.44, 0.58, 0.71, 0.85, 0.97];   // front flowers (parallax 1.25)
+  // The bee by Pagi: a figure-eight in front of his head, in U from his ground
+  // point (he faces left); one loop every BEE.T s. Reduced motion: half the size,
+  // half the speed.
+  var BEE = { x: -0.155, y: 0.25, ax: 0.065, ay: 0.03, T: 2 };
   var BUTTERFLIES = [{ f: 0.045, ph: 0 }, { f: 0.39, ph: 2.1 }, { f: 0.8, ph: 4.2 }];
   var START_F = 0.22, END_F = [0.04, 0.96];
   var JAR_H = 0.35, SIGN_R = 0.09, SIGN_H = 0.42;   // in U
@@ -392,10 +402,30 @@
       g.save();
       g.translate(x, L.gy);
       if (d.life === 'fox') g.rotate(Math.sin(t * 1.3) * 0.06 * sway);
-      else g.transform(1, 0, Math.sin(t * 2.1) * 0.05 * sway, 1, 0, 0);
+      else if (d.life === 'pagi') {          // the fox's sway, smaller, and a breath
+        g.rotate(Math.sin(t * 1.3 + 2) * 0.03 * sway);
+        g.scale(1, 1 + Math.sin(t * 2) * 0.015 * sway);
+      } else g.transform(1, 0, Math.sin(t * 2.1) * 0.05 * sway, 1, 0, 0);
       drawTown(g, d.kind, 0, 0);
       g.restore();
+      if (d.life === 'pagi') drawBee(g, x);
     }
+  }
+  // The bee buzzes around Pagi's head, facing the way it flies. It sleeps at
+  // night, as the butterflies do.
+  function drawBee(g, px) {
+    if (nightK > 0.99) return;
+    var bee = Town.lifeSprite('bee'), k = reduced ? 0.5 : 1, a = t * TAU / BEE.T * k;
+    var x = px + (BEE.x + Math.sin(a) * BEE.ax * k) * L.u;
+    var y = L.gy - (BEE.y + Math.sin(a * 2) * BEE.ay * k) * L.u;
+    var dir = Math.cos(a) < 0 ? -1 : 1;
+    g.save();
+    g.globalAlpha = 1 - nightK;
+    g.translate(x, y);
+    g.scale(dir, reduced ? 1 : 1 + 0.05 * Math.sin(t * 38));     // a quick buzz
+    g.rotate(-Math.cos(a * 2) * 0.22 * k);                       // nose up when it climbs
+    g.drawImage(bee.c, -bee.w / 2, -bee.h / 2, bee.w, bee.h);
+    g.restore();
   }
   function drawPlaces(g) {
     for (var i = 0; i < PLACES.length; i++) {

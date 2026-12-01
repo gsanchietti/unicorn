@@ -16,7 +16,10 @@
  *   Town.build(M, DPR)          (re)builds every sprite for this size. The street
  *                               calls it from its resize().
  *   Town.KINDS                  ['square', 'gate', 'house', 'bakery', 'pond', 'tree',
- *                               'bush', 'flowers', 'clothesline', 'fox']
+ *                               'bush', 'flowers', 'clothesline', 'fox', 'pagi']
+ *                               ('pagi': Pagi the dog sitting, facing left, the
+ *                               same dog as in js/friends.js, painted here at the
+ *                               street's scale, 0.27 M tall)
  *   Town.sprite(kind, night) -> {c, w, h}
  *                               c: a canvas (w x h CSS px at DPR); w, h in CSS px.
  *                               ANCHORED AT BOTTOM CENTER: the ground contact is
@@ -26,7 +29,8 @@
  *   Town.lifeSprite(kind) -> {c, w, h}
  *                               things that move, ANCHORED AT THE CENTER:
  *                               'mouseBalloon' (the mouse in its basket under the
- *                               patched balloon), 'butterfly'.
+ *                               patched balloon), 'butterfly', 'bee' (facing
+ *                               right; mirror it to fly left).
  *   Town.groundTile() -> {c, w, h}
  *                               the street band (grass edge, path), repeating
  *                               horizontally. Its top edge is the ground line: draw
@@ -65,13 +69,13 @@
   var Art = window.Art, PAL = Art.PAL;
   var TAU = Math.PI * 2;
 
-  var KINDS = ['square', 'gate', 'house', 'bakery', 'pond', 'tree', 'bush', 'flowers', 'clothesline', 'fox'];
+  var KINDS = ['square', 'gate', 'house', 'bakery', 'pond', 'tree', 'bush', 'flowers', 'clothesline', 'fox', 'pagi'];
   // [width, height] in design units (100 = M)
   var SIZE = {
     square: [100, 64], gate: [80, 130], house: [84, 104], bakery: [98, 132],
     pond: [100, 40], tree: [66, 98], bush: [38, 21], flowers: [34, 18],
-    clothesline: [72, 46], fox: [32, 53],
-    mouseBalloon: [30, 50], butterfly: [10, 9]
+    clothesline: [72, 46], fox: [32, 53], pagi: [24.3, 27],
+    mouseBalloon: [30, 50], butterfly: [10, 9], bee: [10, 8.4]
   };
   var C = {
     wood: '#a9734c', woodDeep: '#6b4335',
@@ -82,7 +86,10 @@
     fox: '#f28d40', foxDeep: '#c25e1c', cream: '#fff6e8',
     octo: '#e0483f', octoDeep: '#a82a2c',
     sand: '#f4d3a2', sandDeep: '#d9a868',
-    mouse: '#a9684a', mouseDeep: '#6e3d28'
+    mouse: '#a9684a', mouseDeep: '#6e3d28',
+    // Pagi, as in js/friends.js
+    pagi: '#b9794e', pagiDeep: '#7a4a30', pagiEar: '#a5683f',
+    bee: '#3b2f3a', wing: '#ffffff', wingDeep: '#a9c4dc'
   };
 
   var U = 100, DPR = 1, K = 1;       // size unit (CSS px), pixel ratio, CSS px per design unit
@@ -162,6 +169,22 @@
       g.beginPath();
       for (var i = 0; i < cs.length; i++) { g.moveTo(cs[i][0] + cs[i][2], cs[i][1]); g.arc(cs[i][0], cs[i][1], cs[i][2], 0, TAU); }
     }, cs);
+  }
+  // a soft round patch of color (rgb = 'r,g,b'), for shading inside a piece
+  function shade(g, x, y, r, rgb, a) {
+    var gr = g.createRadialGradient(x, y, 0, x, y, r);
+    gr.addColorStop(0, 'rgba(' + rgb + ',' + a + ')'); gr.addColorStop(1, 'rgba(' + rgb + ',0)');
+    g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+  // the outline points of a tapering tube along the bezier b = [p0, c1, c2, p3]
+  function taperPts(b, w0, w1) {
+    var Lp = [], Rp = [], n = 9, pt = cubPt(b[0], b[1], b[2], b[3]);
+    for (var i = 0; i <= n; i++) {
+      var t = i / n, p = pt(t), q = pt(t + (i < n ? 0.01 : -0.01)), s = i < n ? 1 : -1;
+      var dx = (q[0] - p[0]) * s, dy = (q[1] - p[1]) * s, d = Math.hypot(dx, dy) || 1, w = (w0 + (w1 - w0) * t) / 2;
+      Lp.push([p[0] - dy / d * w, p[1] + dx / d * w]); Rp.push([p[0] + dy / d * w, p[1] - dx / d * w]);
+    }
+    return Lp.concat(Rp.reverse());
   }
   function dot(g, x, y, r, color) { g.fillStyle = color; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); }
   // hand-drawn ink line: stroked twice, the second pass thinner and a hair off
@@ -356,7 +379,7 @@
   // ----------------------------------------------------------- the pieces
   // Each draws in design units into a w x h box, ground at y = h, center x = w / 2.
   // some pieces are authored bigger than they are painted
-  var SCALE = { fox: 0.8 };
+  var SCALE = { fox: 0.8, pagi: 0.27, bee: 0.3 };
   var DRAW = {
     // the town square: a round cobbled plaza between two lamps with a string of flags
     square: function (T, w, h) {
@@ -816,6 +839,80 @@
       dot(g, 14.5, 41.8, 0.85, PAL.ink); dot(g, 19.5, 41.8, 0.85, PAL.ink);
       dot(g, 17, 44.8, 1.05, PAL.ink);
       line(g, function (g) { g.moveTo(15, 46); g.quadraticCurveTo(17, 48, 19, 46); }, ID * 0.9);
+    },
+
+    // Pagi the dog, sitting, facing left: the bakery's Pagi (js/friends.js,
+    // buildPagi, the same 90 x 100 drawing) laid flat at the street's scale.
+    // His eyes look up at the bee. The collar's tag is plain: nothing to read.
+    pagi: function (T, w, h) {
+      var g = T.g, s = SCALE.pagi, HW = IW / s, HI = ID / s, ox = (w - 90) / 2, oy = h - 100;
+      function mv(pts, dx, dy) { return pts.map(function (p) { return [p[0] + dx + ox, p[1] + dy + oy]; }); }
+      function at(pts) { return smP(mv(pts, 0, 0)); }
+      function toes(g, x, y) {
+        line(g, function (g) { g.moveTo(x - 1.8, y - 3.5); g.lineTo(x - 1.8, y); g.moveTo(x + 1.8, y - 3.5); g.lineTo(x + 1.8, y); }, HI * 0.7, 0.6);
+      }
+      // the tail, up behind him
+      piece(T, smP(mv(taperPts([[60, 94], [78, 97], [70, 74], [82, 60]], 7.5, 3.4), 0, 0), 0.16), C.pagi, C.pagiDeep, { ink: HW });
+      // the body, the far hind paw
+      piece(T, at([[39, 60], [49, 58.5], [57, 63], [63.5, 74], [68, 87], [66, 95.5], [57, 98.5], [38, 98.5], [31, 94], [30.5, 80], [33, 68]]), C.pagi, C.pagiDeep, {
+        ink: HW,
+        inside: function (g) { shade(g, 38 + ox, 76 + oy, 13, '255,226,190', 0.3); shade(g, 68 + ox, 94 + oy, 15, '90,50,30', 0.3); },
+        over: function (g) {
+          line(g, function (g) { g.moveTo(54.5 + ox, 76 + oy); g.bezierCurveTo(62 + ox, 77 + oy, 66 + ox, 86 + oy, 62.5 + ox, 92 + oy); }, HI, 0.85);
+        }
+      });
+      piece(T, ellP(60.5 + ox, 94.6 + oy, 9, 4.3), C.pagi, C.pagiDeep, { ink: HW * 0.85, over: function (g) { toes(g, 55 + ox, 98.6 + oy); } });
+      // the collar: a yellow band and a round tag, no letters
+      piece(T, smP(mv(taperPts([[30.5, 60.5], [36, 67.5], [50, 67], [57.5, 59.5]], 6.2, 6.2), 0, 0), 0.14), C.gold, C.goldDeep, {
+        ink: HW * 0.85, inside: function (g) { shade(g, 38 + ox, 62 + oy, 7, '255,255,255', 0.45); }
+      });
+      piece(T, ellP(40 + ox, 69.6 + oy, 2.9, 2.9), '#ffeea0', C.goldDeep, { ink: HI * 0.9, grain: 0.4, edge: 0 });
+      // the front legs
+      [[49, 73.5], [37.5, 74]].forEach(function (p) {
+        piece(T, smP(mv([[-3.7, -1], [3.7, -1], [4, 12], [5.6, 19.5], [4.8, 24.6], [-5, 24.6], [-6.6, 19.5], [-4, 12]], p[0], p[1])), C.pagi, C.pagiDeep, {
+          ink: HW * 0.85, over: function (g) { toes(g, p[0] - 0.6 + ox, p[1] + 25 + oy); }
+        });
+      });
+      // the long ears: one up behind the head, one flopping toward the muzzle
+      [{ x: 57, y: 28, rot: 0.72, mirror: true }, { x: 34, y: 27, rot: -1.2, mirror: false }].forEach(function (e) {
+        var c = Math.cos(e.rot), sn = Math.sin(e.rot), m = e.mirror ? -1 : 1;
+        function tr(p) { return [e.x + ox + p[0] * m * c - p[1] * sn, e.y + oy + p[0] * m * sn + p[1] * c]; }
+        var a = tr([0.6, -3]), b = tr([-1.6, -13]), d = tr([1, -21.5]), mid = tr([-1, -17]);
+        piece(T, smP([[-3.6, 3], [-4.2, -7], [-6.2, -17], [-4.6, -25], [0.6, -27.5], [5.6, -24], [6.4, -16], [4.6, -7], [3.8, 3]].map(tr)), C.pagiEar, C.pagiDeep, {
+          ink: HW,
+          inside: function (g) { shade(g, mid[0], mid[1], 7, '255,220,190', 0.3); },
+          over: function (g) { line(g, function (g) { g.moveTo(a[0], a[1]); g.quadraticCurveTo(b[0], b[1], d[0], d[1]); }, HI * 0.8, 0.6); }
+        });
+      });
+      // the head: the long muzzle to the left, a rosy cheek
+      piece(T, at([[36, 23.5], [47, 21.5], [57, 24.5], [63.5, 33], [64, 44], [58.5, 54], [47, 59.5], [34, 60.5], [22, 58], [14.5, 53], [11.5, 46], [16, 40.5], [24.5, 38], [28, 29]]), C.pagi, C.pagiDeep, {
+        ink: HW,
+        inside: function (g) {
+          shade(g, 26 + ox, 49 + oy, 14, '255,226,190', 0.38);
+          shade(g, 52 + ox, 49 + oy, 6.5, '244,120,130', 0.4);
+          shade(g, 62 + ox, 56 + oy, 14, '90,50,30', 0.22);
+        }
+      });
+      // the smile, with its dimple
+      line(g, function (g) { g.moveTo(17 + ox, 52 + oy); g.quadraticCurveTo(29 + ox, 59.5 + oy, 42 + ox, 50.5 + oy); }, HI * 1.1);
+      line(g, function (g) { g.arc(41.6 + ox, 51 + oy, 2, -1.9, -0.2); }, HI * 0.9);
+      // the nose: big, black, at the tip of the muzzle
+      piece(T, ellP(15.5 + ox, 44.6 + oy, 7.8, 6, -0.22), '#2e262c', null, {
+        ink: HI, edge: 0,
+        inside: function (g) { shade(g, 13 + ox, 41.6 + oy, 6, '255,255,255', 0.42); shade(g, 19 + ox, 48 + oy, 5, '120,110,130', 0.35); }
+      });
+      // big round googly eyes, the far one first
+      [[49.5, 27, 7.8], [33, 28, 8.6]].forEach(function (e) {
+        var x = e[0] + ox, y = e[1] + oy, r = e[2];
+        piece(T, ellP(x, y, r, r), '#ffffff', null, {
+          ink: HI * 1.15, edge: 0,
+          inside: function (g) {
+            shade(g, x + r * 0.5, y + r * 0.7, r * 1.1, '170,180,215', 0.4);
+            dot(g, x - r * 0.36, y - r * 0.04, r * 0.4, '#17121a');
+            dot(g, x - r * 0.49, y - r * 0.18, r * 0.13, '#ffffff');
+          }
+        });
+      });
     }
   };
 
@@ -884,6 +981,41 @@
       }, 0.5);
       g.fillStyle = PAL.ink; g.beginPath(); g.ellipse(5, 4.6, 0.6, 2.5, 0, 0, TAU); g.fill();
       line(g, function (g) { g.moveTo(5, 2.4); g.quadraticCurveTo(4.4, 1, 3.6, 0.8); g.moveTo(5, 2.4); g.quadraticCurveTo(5.6, 1, 6.4, 0.8); }, ID * 0.6);
+    },
+    // the bee: round, with soft stripes, two white wings and a smile; it faces
+    // right. No stinger. Authored in a 33.3 x 28 box.
+    bee: function (T, w, h) {
+      var g = T.g, s = SCALE.bee, BW = IW / s * 0.85, BD = ID / s * 0.8;
+      // the wings, behind the body
+      [[11.5, 8.2, 4.4, 6.2, -0.5], [18, 7.2, 4.2, 6, 0.2]].forEach(function (e) {
+        piece(T, ellP(e[0], e[1], e[2], e[3], e[4]), C.wing, C.wingDeep, { ink: BD * 1.1, edge: 0, grain: 0.5 });
+      });
+      // the antennae
+      line(g, function (g) {
+        g.moveTo(21, 11); g.quadraticCurveTo(21.4, 6, 24, 4.6);
+        g.moveTo(24.4, 12); g.quadraticCurveTo(26.4, 7.6, 29.2, 7.4);
+      }, BD);
+      dot(g, 24.3, 4.4, 1.2, PAL.ink); dot(g, 29.6, 7.4, 1.2, PAL.ink);
+      // the body: yellow, two soft dark stripes on its back half
+      piece(T, ellP(16.2, 18, 10.6, 8.6), PAL.yellow, C.goldDeep, {
+        ink: BW,
+        inside: function (g) {
+          light(g, 19, 14, 7, 0.45);
+          g.strokeStyle = C.bee; g.lineWidth = 3.1; g.lineCap = 'butt';
+          g.beginPath();
+          g.moveTo(8.6, 8); g.quadraticCurveTo(6.4, 18, 8.6, 28);
+          g.moveTo(14.2, 8); g.quadraticCurveTo(12.2, 18, 14.2, 28);
+          g.stroke();
+          g.lineCap = 'round';
+          shade(g, 22.2, 20.6, 2.6, '244,120,130', 0.55);
+        }
+      });
+      // the face: two round eyes and a smile
+      [[19.6, 16.2, 1.45], [24, 16, 1.3]].forEach(function (e) {
+        dot(g, e[0], e[1], e[2], PAL.ink);
+        dot(g, e[0] + e[2] * 0.3, e[1] - e[2] * 0.35, e[2] * 0.36, '#ffffff');
+      });
+      line(g, function (g) { g.moveTo(19.6, 20.2); g.quadraticCurveTo(22.2, 23, 24.6, 19.8); }, BD);
     }
   };
 

@@ -73,7 +73,8 @@ test('street in day and night, within the render budget', () => open(390, 844, a
   assert.ok(cost < BUDGET_MS, 'street render ' + cost.toFixed(2) + ' ms >= ' + BUDGET_MS + ' ms');
 }));
 
-// Town sheet: every Town sprite by day and by night, both life sprites, the jar
+// Town sheet: every Town sprite by day and by night (Pagi too), the life sprites
+// (the mouse's balloon, the butterfly, the bee), the jar
 // at several totals and the three signs, on the wall color.
 test('town sheet', () => open(390, 844, async (page) => {
   // how long the street waits for its sprites on this phone (once per resize)
@@ -101,7 +102,7 @@ test('town sheet', () => open(390, 844, async (page) => {
         g.drawImage(s.c, x, base - s.h, s.w, s.h);
         x += s.w + 30;
       });
-      for (const k of ['mouseBalloon', 'butterfly']) {
+      for (const k of ['mouseBalloon', 'butterfly', 'bee']) {
         const s = T.lifeSprite(k);
         g.drawImage(s.c, x, base - s.h, s.w, s.h);
         x += s.w + 30;
@@ -116,6 +117,26 @@ test('town sheet', () => open(390, 844, async (page) => {
     return c.toDataURL('image/png');
   });
   fs.writeFileSync(path.join(OUT, 'town.png'), Buffer.from(url.split(',')[1], 'base64'));
+}));
+
+// Pagi sits by the house with the bee around his head: Bella stands at the house door, next to him.
+test('street, Pagi and the bee', () => open(390, 844, async (page) => {
+  await toStreet(page);
+  await ev(page, () => {
+    const b = window.__bella;
+    b.setTime('day');
+    b.street.st.x = b.street.worldW() * 0.479;
+    b.street.st.dir = 1;
+  });
+  await hold(page, 1500);                   // the camera catches up
+  await frames(page, 60);
+  const cost = await ev(page, () => window.__bella.frameMs());
+  console.log('street by Pagi canvas ms/frame:', cost.toFixed(2));
+  await shot(page, 'street-pagi');
+  assert.ok(cost < BUDGET_MS, 'street by Pagi render ' + cost.toFixed(2) + ' ms >= ' + BUDGET_MS + ' ms');
+  await ev(page, () => window.__bella.setTime('night'));
+  await hold(page, 2500);
+  await shot(page, 'street-pagi-night');
 }));
 
 test('street, phone landscape', () => open(844, 390, async (page) => {
