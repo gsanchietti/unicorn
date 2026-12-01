@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Bella e Bongo - pop-up book preview</title>
+<!--
+  A PREVIEW, not part of the game: a very small pop-up book test. Only the sky,
+  one house and Bella with Bongo, from the game's own drawings (js/art.js,
+  js/art-town.js, js/characters.js), as paper cut-outs at different depths in a
+  CSS 3D space. Each cut-out has a white paper edge and a soft shadow, painted
+  once (Bella's every frame, with a few blits): no blur or filter per frame.
+
+  Hold the left or right half of the screen (or the arrow keys): Bella trots,
+  the camera follows and turns a little. The house lies on the page until she
+  comes near, then it pops up.
+
+  Debug hook window.__popup: st, house() ({a, popped}), hold(-1|0|1),
+  frameMs() (average script time per frame), rafMs() (average frame interval).
+  Works from file://: classic scripts, no fetch, no getImageData.
+-->
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #f7f1e6;
+    touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  #stage { position: fixed; left: 0; top: 0; width: 100%; height: 100%; overflow: hidden; }
+  #cam, #world { position: absolute; left: 0; top: 0; width: 0; height: 0; transform-style: preserve-3d; }
+  .p { position: absolute; left: 0; top: 0; pointer-events: none; transform-origin: 50% 100%; }
+  .p canvas { position: absolute; display: block; }
+</style>
+</head>
+<body>
+<div id="stage"><div id="cam"><div id="world"></div></div></div>
+
+<script src="../js/art.js"></script>
+<script src="../js/art-town.js"></script>
+<script src="../js/characters.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  var Art = window.Art, Town = window.Town, CHR = window.Characters;
+  var TAU = Math.PI * 2;
+  var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var stage = document.getElementById('stage'), cam = document.getElementById('cam');
+  var world = document.getElementById('world');
+
+  function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+  function ease(v, to, k) { return v + (to - v) * Math.min(1, k); }
+
+  var FOOT = 1050;                                      // rig y of Bella's hooves
+  var RIG = { x0: -120, y0: -100, w: 1240, h: 1160 };   // the rig window of Bella's canvas
+  var Z_SKY = -1.4, Z_HOUSE = -0.6;                     // depths in U; Bella walks at 0
+  var START_F = 0.2, HOUSE_F = 0.62, END_F = [0.08, 0.92];
+  var FOLD = 88;                                        // degrees: the house lying on the page
+  var TILT = 5, YAW = 5;                                // the camera, degrees
+
+  var W = 0, H = 0, M = 0, DPR = 1, L = {};
+  var st = { x: 0, camX: 0, dir: 1, walking: false, yaw: 0, turn: 0 };
+  var pose = { t: 0, run: 0, walk: 0, stride: 0, wave: 0, happy: 0, look: 0, glow: 0.5, face: undefined };
+  var t = 0, hero = null, house = null, sky = null;
+  var holds = new Map(), keys = {}, forced = 0;
+  var EDGE = 3, PAD = 12, SH = [3, 5];    // set in build(): paper edge, canvas margin, shadow offset (CSS px)
+
+  // The paper under a drawing: its silhouette, a little fatter and white (the cut
+  // edge), over a soft shadow of the same shape (the silhouette made tiny and
+  // scaled back up, which blurs it). n blits; also used per frame for Bella.
+  function paintPaper(P, src, w, h, n) {
+    var g = P.g, cw = w + PAD * 2, ch = h + PAD * 2;
+    g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
+    g.clearRect(0, 0, cw, ch);
+    for (var i = 0; i < n; i++) {
+      var a = i / n * TAU;
+      g.drawImage(src, PAD + Math.cos(a) * EDGE, PAD + Math.sin(a) * EDGE, w, h);
+    }
+    g.globalCompositeOperation = 'source-in';
+    g.fillStyle = '#fffdf7'; g.fillRect(0, 0, cw, ch);
+    var sg = P.sg, sw = P.s.width, sh = P.s.height;
+    sg.globalCompositeOperation = 'source-over';
+    sg.clearRect(0, 0, sw, sh);
+    sg.drawImage(P.c, 0, 0, sw, sh);
+    sg.globalCompositeOperation = 'source-in';
+    sg.fillStyle = '#3b2a45'; sg.fillRect(0, 0, sw, sh);
+    g.globalCompositeOperation = 'destination-over';
+    g.globalAlpha = 0.4;
+    g.drawImage(P.s, SH[0], SH[1], cw, ch);
+    g.globalAlpha = 1;
+  }
+  function makePaper(w, h, r) {
+    var cw = w + PAD * 2, ch = h + PAD * 2;
+    var c = Art.makeCanvas(cw * r, ch * r), g = c.getContext('2d');
+    g.scale(c.width / cw, c.height / ch);
+    var s = Art.makeCanvas(cw / 7, ch / 7);
+    c.style.width = cw + 'px'; c.style.height = ch + 'px';
+    c.style.left = -PAD + 'px'; c.style.top = -PAD + 'px';
+    return { c: c, g: g, s: s, sg: s.getContext('2d') };
+  }
+  // A cut-out: a div (w x h CSS px, its bottom center is its anchor) with the
+  // paper and the drawing in it.
+  function addCard(art, w, h, r, n) {
+    var el = document.createElement('div');
+    el.className = 'p';
+    el.style.width = w + 'px'; el.style.height = h + 'px';
+    var P = makePaper(w, h, r);
+    paintPaper(P, art, w, h, n);
+    el.appendChild(P.c);
+    art.style.width = w + 'px'; art.style.height = h + 'px';
+    art.style.left = '0'; art.style.top = '0';
+    el.appendChild(art);
+    world.appendChild(el);
+    return { el: el, w: w, h: h, P: P };
+  }
+
+  function build() {
+    W = window.innerWidth; H = window.innerHeight; M = Math.min(W, H);
+    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    var frac = L.ww ? st.x / L.ww : START_F;
+    // the street's own sizes (js/scenes/street.js), on a short street
+    L.ww = Math.max(2.4 * W, 3.2 * M);
+    L.gy = H - Math.max(H * 0.14, M * 0.16);
+    L.heroH = Math.min(H * 0.34, W * 0.55);
+    L.u = Math.min(M, 0.8 * H, 2.0 * L.heroH, (L.gy - 0.18 * H) / 1.36);
+    L.speed = Math.min(Math.max(0.35 * W, 0.5 * M), 1.2 * L.heroH);
+    L.P = 2.4 * L.u;                                  // the perspective distance
+    L.ppu = L.heroH / CHR.H * DPR;                    // the one scale Characters caches here
+    EDGE = Math.max(2.5, L.u * 0.011);
+    SH = [L.u * 0.014, L.u * 0.024];
+    PAD = Math.ceil(EDGE + L.u * 0.05 + 2);
+    CHR.prerender(L.ppu);
+    Town.build(L.u, DPR);
+
+    world.textContent = '';
+    if (sky) cam.removeChild(sky);
+    stage.style.perspective = L.P + 'px';
+    stage.style.perspectiveOrigin = '50% ' + Math.round(H * 0.42) + 'px';
+    cam.style.transformOrigin = (W / 2) + 'px ' + L.gy + 'px 0px';
+
+    // the sky: a card far behind, bigger so that it still fills the screen. It
+    // stays with the camera (it does not scroll), but tilts with it.
+    sky = Art.paintSky(W, H, DPR);
+    sky.className = 'p';
+    sky.style.width = W + 'px'; sky.style.height = H + 'px';
+    sky.style.transformOrigin = '50% 50%';
+    sky.style.transform = 'translate3d(0,0,' + (Z_SKY * L.u).toFixed(1) + 'px) scale(' + ((L.P - Z_SKY * L.u) / L.P * 1.25).toFixed(3) + ')';
+    cam.insertBefore(sky, world);
+
+    // the house
+    var spr = Town.sprite('house', false), hc = Art.makeCanvas(spr.c.width, spr.c.height);
+    hc.getContext('2d').drawImage(spr.c, 0, 0);
+    house = addCard(hc, spr.w, spr.h, Math.min(DPR, 1.5), 16);
+    house.x = HOUSE_F * L.ww; house.a = FOLD; house.v = 0; house.popped = false;
+
+    // Bella and Bongo: one canvas, redrawn every frame, with its paper under it
+    var hk = L.heroH / CHR.H, hw = RIG.w * hk, hh = RIG.h * hk;
+    var bc = Art.makeCanvas(hw * DPR, hh * DPR);
+    hero = addCard(bc, hw, hh, 1, 0);
+    hero.g = bc.getContext('2d');
+    hero.dy = (RIG.y0 + RIG.h - FOOT) * hk;
+
+    st.x = clamp(frac * L.ww, END_F[0] * L.ww, END_F[1] * L.ww);
+    st.camX = camGoal();
+    putHouse();
+  }
+
+  function camGoal() { return clamp(st.x - W / 2 + (st.walking ? st.dir * W * 0.06 : 0), 0, L.ww - W); }
+  function heldDir() {
+    if (forced) return forced;
+    var d = 0;
+    holds.forEach(function (x) { d = x < W / 2 ? -1 : 1; });
+    if (keys.ArrowLeft) d = -1;
+    if (keys.ArrowRight) d = 1;
+    return d;
+  }
+  function putHouse() {
+    house.el.style.transform = 'translate3d(' + (house.x - house.w / 2).toFixed(2) + 'px,' + (L.gy - house.h).toFixed(2) + 'px,' +
+      (Z_HOUSE * L.u).toFixed(2) + 'px) rotateX(' + house.a.toFixed(2) + 'deg)';
+  }
+
+  function update(dt) {
+    t += dt;
+    var d = heldDir(), old = st.x;
+    if (d) { st.dir = d; st.x = clamp(st.x + d * L.speed * dt, END_F[0] * L.ww, END_F[1] * L.ww); }
+    st.walking = st.x !== old;
+    pose.t = t;
+    pose.walk = ease(pose.walk, st.walking ? 1 : 0, dt * 6);
+    if (pose.walk < 0.005) pose.walk = 0;
+    pose.stride += Math.abs(st.x - old) / (L.heroH * 0.9);
+    st.turn = ease(st.turn, st.dir < 0 ? 180 : 0, dt * 9);          // she turns like a card
+    st.camX = ease(st.camX, camGoal(), dt * 6);
+    st.yaw = ease(st.yaw, st.walking ? st.dir * YAW : (reduced ? 0 : Math.sin(t * 0.45) * 1.3), dt * 2.2);
+
+    // the pop-up moment: near Bella, the house springs up, past upright and back
+    if (!house.popped && Math.abs(house.x - st.x) < 0.5 * W) house.popped = true;
+    if (house.popped && (house.a !== 0 || house.v !== 0)) {
+      house.v += (-85 * house.a - (reduced ? 19 : 9.6) * house.v) * dt;
+      house.a += house.v * dt;
+      if (Math.abs(house.a) < 0.05 && Math.abs(house.v) < 0.5) { house.a = 0; house.v = 0; }
+      putHouse();
+    }
+  }
+  function render() {
+    var tilt = -(TILT + (reduced ? 0 : Math.sin(t * 0.31) * 0.5));
+    cam.style.transform = 'rotateX(' + tilt.toFixed(3) + 'deg) rotateY(' + st.yaw.toFixed(3) + 'deg)';
+    world.style.transform = 'translate3d(' + (-st.camX).toFixed(2) + 'px,0,0)';
+    var g = hero.g, s = L.ppu;
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, g.canvas.width, g.canvas.height);
+    g.setTransform(s, 0, 0, s, -RIG.x0 * s, -RIG.y0 * s);
+    CHR.draw(g, pose, L.ppu);
+    paintPaper(hero.P, g.canvas, hero.w, hero.h, 8);
+    hero.el.style.transform = 'translate3d(' + (st.x - hero.w / 2).toFixed(2) + 'px,' + (L.gy + hero.dy - hero.h).toFixed(2) + 'px,0)' +
+      (st.turn > 0.2 ? ' rotateY(' + st.turn.toFixed(1) + 'deg)' : '');
+  }
+
+  var last = 0, jsSum = 0, rafSum = 0, frames = 0;
+  function frame(now) {
+    var dt = last ? Math.min(0.05, (now - last) / 1000) : 0.016;
+    if (last) rafSum += now - last;
+    last = now;
+    var t0 = performance.now();
+    update(dt);
+    render();
+    jsSum += performance.now() - t0; frames++;
+    window.requestAnimationFrame(frame);
+  }
+
+  window.addEventListener('pointerdown', function (e) { holds.set(e.pointerId, e.clientX); e.preventDefault(); });
+  window.addEventListener('pointermove', function (e) { if (holds.has(e.pointerId)) holds.set(e.pointerId, e.clientX); });
+  function lift(e) { holds.delete(e.pointerId); }
+  window.addEventListener('pointerup', lift);
+  window.addEventListener('pointercancel', lift);
+  window.addEventListener('blur', function () { holds.clear(); keys = {}; });
+  window.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+  window.addEventListener('keydown', function (e) { keys[e.key] = true; });
+  window.addEventListener('keyup', function (e) { keys[e.key] = false; });
+  var rz = 0;
+  window.addEventListener('resize', function () { clearTimeout(rz); rz = setTimeout(build, 150); });
+
+  build();
+  window.__popup = {
+    st: st, L: L,
+    house: function () { return { a: house.a, popped: house.popped }; },
+    hold: function (d) { forced = d; },
+    frameMs: function () { return frames ? jsSum / frames : 0; },
+    rafMs: function () { return frames > 1 ? rafSum / (frames - 1) : 0; },
+    resetStats: function () { jsSum = 0; rafSum = 0; frames = 0; last = 0; }
+  };
+  window.requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
