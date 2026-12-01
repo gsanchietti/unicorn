@@ -21,7 +21,7 @@
  *                               same dog as in js/friends.js, painted here at the
  *                               street's scale, 0.27 M tall; 'wall': the low garden
  *                               wall that opens the painted wall, 0.56 M wide and
- *                               0.4 M tall: PLACEHOLDER until the designer paints it)
+ *                               0.4 M tall, with a lantern that is lit at night)
  *   Town.sprite(kind, night) -> {c, w, h}
  *                               c: a canvas (w x h CSS px at DPR); w, h in CSS px.
  *                               ANCHORED AT BOTTOM CENTER: the ground contact is
@@ -58,7 +58,7 @@
  *   Town.drawSign(g, x, y, r, kind, t)
  *                               a round picture sign centered at (x, y), radius r.
  *                               kind: 'star' (sky gate), 'cake' (bakery), 'octopus'
- *                               (pond), 'brush' (the painted wall; PLACEHOLDER).
+ *                               (pond), 'brush' (the painted wall).
  *                               t: time in seconds, for a soft glow pulse.
  *
  * Inside, every piece is authored in "design units": 100 units = M. A piece is
@@ -727,28 +727,39 @@
         PAL.leaf, PAL.leafDeep, [1, 2, 5, 6]);
     },
 
-    // PLACEHOLDER: a low cream garden wall with round stones on top, a flower, a
-    // paint pot and a brush leaning on it. The designer paints the real one.
+    // The low garden wall she paints on: cream like the room's, round stones on
+    // top, a flower, a star and fresh dabs of paint, a pot with the brush leaning
+    // by it, and a little lantern that lights it at night.
     wall: function (T, w, h) {
       var g = T.g, i;
-      piece(T, rrectP(3, 15, 50, 25, 3), '#f3e6cf', '#cdb894', {
+      piece(T, rrectP(3, 14, 50, 26, 3), '#f8eeda', '#d8c49e', {
         over: function (g) {
           line(g, function (g) {
-            for (i = 0; i < 3; i++) { g.moveTo(3, 21.5 + i * 6.2); g.lineTo(53, 21.5 + i * 6.2); }
-            for (i = 0; i < 6; i++) { var x = 9 + i * 8.4 + (i % 2) * 3; g.moveTo(x, 15); g.lineTo(x, 40); }
+            [[7, 21, 6], [23, 19.6, 5], [41, 20.5, 5], [10, 35.5, 6], [26, 36.5, 5], [20, 28, 4]].forEach(function (b) { g.moveTo(b[0], b[1]); g.lineTo(b[0] + b[2], b[1]); });
           }, ID * 0.8, 0.35);
         }
       });
       var stones = [];
-      for (i = 0; i < 7; i++) stones.push([6 + i * 7.4, 14 - (i % 2) * 0.8, 4.2]);
-      piece(T, circlesP(stones), '#d8d0dc', '#9a8fa8', { union: true });
-      flower(g, 14, 27, 3.2, PAL.mushroom, PAL.yellow, 5);
-      flower(g, 40, 30, 2.8, PAL.cloudDeep, '#fff6e8', 5);
-      // the brush leaning on the wall, and the pot at its foot
-      tube(g, function (g) { g.moveTo(47, 39); g.lineTo(54, 18); }, C.wood, 1.6);
-      piece(T, ellP(54.4, 16.4, 1.8, 3.2, 0.32), PAL.roof, C.roofDeep, { ink: ID * 1.2, edge: 0 });
-      piece(T, rrectP(40, 31, 9, 9, 2.4), PAL.cloud, PAL.cloudDeep, { ink: ID * 1.2 });
-      piece(T, ellP(44.5, 31.4, 4.5, 1.4), PAL.orange, '#c25e1c', { ink: ID, edge: 0 });
+      for (i = 0; i < 6; i++) stones.push([13.6 + i * 7.5, 13.6 - (i % 2) * 0.9, 4.3 - (i % 3) * 0.25]);
+      piece(T, circlesP(stones), C.stone, C.stoneDeep, { union: true });
+      // the lantern on the wall's end
+      line(g, function (g) { g.moveTo(8.5, 15); g.lineTo(8.5, 12); }, ID * 1.6);
+      win(T, ellP(8.5, 8.2, 3.3, 3.8), 8.5, 8.2, 3.3, C.gold, C.goldDeep, null, 2.4);
+      dot(g, 8.5, 4, 1, PAL.ink);
+      // painted on it: a flower on its stalk, a little one, a star, three dabs
+      tube(g, function (g) { g.moveTo(14.5, 27); g.quadraticCurveTo(15.6, 33, 14.6, 38.6); }, PAL.leafDeep, 0.9);
+      flower(g, 14.5, 25, 4.3, PAL.mushroom, PAL.yellow, 5);
+      flower(g, 24.4, 31.4, 2.7, PAL.cloudDeep, '#fff6e8', 5);
+      stamp(g, Art.starSprite(3.6 * K, DPR, { glow: false }), 31.6, 22.6, -0.2);
+      [[PAL.river, 21], [PAL.yellowDeep, 24.2], [PAL.roof, 27.4]].forEach(function (d, i) {
+        tube(g, function (g) { g.moveTo(37.5 + i * 0.8, d[1]); g.quadraticCurveTo(41, d[1] - 1.2, 45 - i * 0.7, d[1] + 0.2); }, d[0], 1.7, ID * 0.5);
+      });
+      // the pot of paint at its foot, and the brush leaning on the wall
+      tube(g, function (g) { g.moveTo(47.6, 39); g.lineTo(52, 19.5); }, C.wood, 1.6);
+      piece(T, ellP(52.3, 18.2, 1.5, 1.5), C.stone, C.stoneDeep, { ink: ID, edge: 0 });
+      piece(T, ellP(52.9, 15.2, 1.9, 3.3, 0.2), PAL.roof, C.roofDeep, { ink: ID * 1.2, edge: 0 });
+      piece(T, smP([[37.4, 31.5], [48.6, 31.5], [48.4, 37], [45.5, 39.7], [40.5, 39.7], [37.6, 37]]), '#fffaf0', '#e3cfae', { ink: ID * 1.2 });
+      piece(T, smP([[36.6, 31], [43, 28.6], [49.4, 31], [48.4, 33], [45.6, 33.2], [45, 35.4], [43.6, 35.4], [43.4, 33.4], [38, 33.2]]), PAL.orange, '#c25e1c', { ink: ID, edge: 0 });
     },
 
     bush: function (T, w, h) {
@@ -1310,14 +1321,17 @@
         inside: function (g) { light(g, -4, -48, 8, 0.6); }
       });
     },
-    // PLACEHOLDER: a brush with a drop of paint
+    // a brush with a drop of paint
     brush: function (T) {
       var g = T.g, iw = T.iw;
-      Art.ink(g, iw * 2 + 16); g.beginPath(); g.moveTo(-40, 48); g.lineTo(16, -16); g.stroke();
-      g.strokeStyle = C.wood; g.lineWidth = 16; g.stroke();
-      piece(T, polyP([[10, -28], [28, -10], [20, -2], [2, -20]]), '#d8d0dc', '#9a8fa8', { ink: iw * 0.9, edge: 0 });
-      piece(T, smP([[18, -38], [34, -46], [46, -50], [40, -36], [30, -22]]), PAL.mushroom, PAL.mushroomDeep, { ink: iw, edge: 0 });
-      piece(T, smP([[40, -6], [46, 8], [42, 16], [34, 14], [32, 6]]), PAL.mushroom, PAL.mushroomDeep, { ink: iw * 0.9, edge: 0 });
+      Art.ink(g, iw * 2 + 17); g.beginPath(); g.moveTo(-42, 50); g.lineTo(12, -12); g.stroke();
+      g.strokeStyle = C.wood; g.lineWidth = 17; g.stroke();
+      piece(T, polyP([[6, -25], [26, -7], [18, 2], [-2, -16]]), C.stone, C.stoneDeep, { ink: iw * 0.9, edge: 0 });
+      piece(T, ellP(29, -31, 12.5, 21, 0.72), PAL.mushroom, PAL.mushroomDeep, {
+        ink: iw, edge: 0,
+        inside: function (g) { light(g, 24, -38, 12, 0.5); }
+      });
+      piece(T, smP([[40, -4], [47, 9], [43, 18], [35, 17], [32, 8]]), PAL.mushroom, PAL.mushroomDeep, { ink: iw * 0.9, edge: 0 });
     },
     octopus: function (T) {
       var g = T.g, iw = T.iw, i;

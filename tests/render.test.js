@@ -488,6 +488,73 @@ test('paint, phone landscape', () => open(844, 390, async (page) => {
   await shot(page, 'paint-landscape');
 }));
 
+// Paint sheet: every picture three times (ink only; every part in a different pot
+// color with its `at` and the 35-unit ring the tests probe; colored as on the
+// mural), then the 13 buttons and the street's wall by day and by night.
+const AS_MURAL = {
+  moon: { crescent: 'moon', ladder: 'roof', cloudTop: 'cloud', cloudBig: 'cloud', cloudLeft: 'cloud', stars: 'moon', starBig: 'moon', balloons: 'mushroom' },
+  mushroom: { cap: 'mushroom', gills: 'wood', stem: 'orange', door: 'moon', windows: 'moon', littleCap: 'plum', littleStem: 'orange', bell: 'mushroom', leaves: 'leaf', path: 'plum' },
+  balloon: { envelope: 'moon', patch: 'plum', basket: 'orange', mouse: 'wood', ears: 'mushroom', scarf: 'roof', cloud: 'cloud', sun: 'moon' },
+  house: { wall: 'orange', roof: 'roof', tower: 'orange', towerRoof: 'mushroom', door: 'moon', windows: 'cloud', crown: 'leaf', trunk: 'wood', bush: 'leaf', river: 'river', grass: 'leaf' },
+  fox: { body: 'orange', tail: 'orange', chest: 'moon', ears: 'orange', balloonA: 'roof', balloonB: 'leaf', balloonC: 'plum', scarf: 'river', cloud: 'cloud' },
+  pagi: { body: 'wood', ears: 'wood', muzzle: 'orange', collar: 'moon', bee: 'moon', wings: 'cloud', flower: 'mushroom', hill: 'orange', ball: 'roof' }
+};
+test('paint sheet', () => open(390, 844, async (page) => {
+  const res = await ev(page, (AS_MURAL) => {
+    const M = window.Mural, T = window.Town, S = 400, dpr = 2, PAD = 20;
+    M.build(S, dpr);
+    T.build(300, dpr);
+    const W = PAD + 3 * (S + PAD) + 40, H = PAD + M.PICS.length * (S + PAD) + 420;
+    const c = document.createElement('canvas');
+    c.width = W * dpr; c.height = H * dpr;
+    const g = c.getContext('2d');
+    g.scale(dpr, dpr);
+    g.fillStyle = '#f7f1e6'; g.fillRect(0, 0, W, H);
+    const missing = [];
+    M.PICS.forEach((pic, j) => {
+      const y = PAD + j * (S + PAD), rs = M.regions(pic), ik = M.ink(pic);
+      const each = {};
+      rs.forEach((r, i) => { each[r.id] = M.COLORS[(i * 4 + j) % M.COLORS.length].id; });
+      rs.forEach((r) => { if (!AS_MURAL[pic][r.id]) missing.push(pic + '.' + r.id); });
+      [{}, each, AS_MURAL[pic]].forEach((colors, i) => {
+        const x = PAD + i * (S + PAD);
+        M.paint(g, pic, colors, x, y, S);
+        g.drawImage(ik.c, x, y, S, S);
+        if (i === 1) {
+          rs.forEach((r) => {
+            const ax = x + r.at[0] * S / 1000, ay = y + r.at[1] * S / 1000;
+            g.strokeStyle = '#ffffff'; g.lineWidth = 3;
+            g.beginPath(); g.arc(ax, ay, 35 * S / 1000, 0, 7); g.stroke();
+            g.strokeStyle = '#000000'; g.lineWidth = 1;
+            g.beginPath(); g.arc(ax, ay, 35 * S / 1000, 0, 7); g.stroke();
+            g.fillStyle = '#000000'; g.beginPath(); g.arc(ax, ay, 3, 0, 7); g.fill();
+          });
+        }
+        g.strokeStyle = 'rgba(0,0,0,0.25)'; g.lineWidth = 1; g.strokeRect(x, y, S, S);
+      });
+    });
+    const y0 = PAD + M.PICS.length * (S + PAD);
+    const ids = M.COLORS.map((q) => 'color:' + q.id).concat(['rainbow', 'sponge', 'back', 'clean']);
+    ids.forEach((id, i) => {
+      const s = M.pot(id), d = id === 'clean' ? 150 : 96, col = i % 7, row = Math.floor(i / 7);
+      if (id === 'clean') g.drawImage(s.c, PAD + 7 * 104, y0 + 20, d, d);
+      else g.drawImage(s.c, PAD + col * 104, y0 + row * 104, d, d);
+    });
+    // the same pots at a phone's button size
+    ids.forEach((id, i) => { const s = M.pot(id); g.drawImage(s.c, PAD + i * 60, y0 + 215, 52, 52); });
+    [false, true].forEach((night, i) => {
+      const s = T.sprite('wall', night), x = PAD + 900 + i * 190, y = y0 + 20;
+      g.fillStyle = night ? '#2f427f' : '#f7f1e6'; g.fillRect(x - 8, y - 8, s.w + 16, s.h + 100);
+      g.drawImage(s.c, x, y + 80 - 0, s.w, s.h);
+      T.drawSign(g, x + s.w / 2, y + 36, 34, 'brush', 0.7);
+    });
+    T.drawSign(g, PAD + 1000, y0 + 320, 80, 'brush', 0.7);
+    return { url: c.toDataURL('image/png'), missing };
+  }, AS_MURAL);
+  fs.writeFileSync(path.join(OUT, 'paint-sheet.png'), Buffer.from(res.url.split(',')[1], 'base64'));
+  assert.deepStrictEqual(res.missing, [], 'every part has its mural color in the sheet');
+}));
+
 test('house sheet, and every front hides and shows every friend', () => open(390, 844, async (page) => {
   const res = await ev(page, () => {
     const Hs = window.House, F = window.Friends, U = 260, dpr = 2, PEEK_UP = 0.6, OCTO_K = 0.85;
