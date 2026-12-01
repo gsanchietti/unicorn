@@ -1,5 +1,5 @@
 /* scenes/street.js - the street of the fairy town: the hub between the games.
- * Seen from the side, about 4 screens wide; the camera follows Bella.
+ * Seen from the side, about 5 screens wide; the camera follows Bella.
  *
  * Moving: hold the left or right half of the screen and Bella trots that way
  * (clip-clop); let go and she stops. Tapping a place makes her walk there:
@@ -8,6 +8,7 @@
  *   square  (the star jar)         -> the jar jiggles, the total rises over it as stars
  *   pond    (octopus sign)         -> a bubble and the bubble pond
  *   house   (the orange house)     -> a wiggle, a door chime and hide and seek inside
+ *   wall    (brush sign)           -> a sparkle, "Dipingiamo!" and the painted wall
  * A tap on a place cancels any hold walk; a new hold cancels the walk to a place.
  * A finger down on a far cloud in the upper half of the sky squishes it (a boing,
  * Backdrop.squish); a place under the finger wins, and the finger still holds.
@@ -20,15 +21,16 @@
  * Registers the 'street' scene with window.Core (home: 'title', day/night cycle
  * on, music: 'street'). enter({from}): from 'stars' Bella lands by the sky gate,
  * from 'bakery' at the bakery door, from 'pond' by the pond, from 'house' at the
- * house door, otherwise she starts
- * at 0.22 of the street.
+ * house door, from 'paint' at the wall, otherwise she starts at 0.18 of the street.
+ * Places at 0.10 (square), 0.26 (gate), 0.42 (house), 0.58 (wall), 0.74 (bakery)
+ * and 0.90 (pond) of the street's width, max(4.8 W, 6.6 M).
  * Draws Bella at the star game's flying scale (Characters keeps 2 cached scales).
  * Pose: run 0, walk 0..1 (eased with movement), stride (walk phase in cycles,
  * grows with distance walked so the hooves don't slide).
  * The star jar is a Phys.jar world (js/physics.js, Matter.js): built on the first
  * enter from Core.stars(), then kept. On every enter the total is compared with
  * the last one shown here (in memory only): new stars drop() in. Coming from a
- * game ('stars', 'bakery', 'pond', 'house') with new stars, a big copy of the jar pops up
+ * game ('stars', 'bakery', 'pond', 'house', 'paint') with new stars, a big copy of the jar pops up
  * in the middle of the screen (popBox(): center x, its middle at 0.38 H or higher
  * so it clears Bella, height min(0.42 H, 0.6 W, 1.1 u)), with a little overshoot and 'jarPop'. It stays while
  * the stars drop and settle (POP_MIN to POP_MAX s), then shrinks and slides
@@ -40,7 +42,7 @@
  * Uses window.Art, window.Town (js/art-town.js), window.Phys, window.Characters,
  * window.Backdrop; audio only through Core.snd ('clipClop', 'say' 'andiamo',
  * 'star', 'door', 'bubble', 'clink' when a dropped star first lands, 'jarPop',
- * 'boing' for a cloud).
+ * 'boing' for a cloud, 'sparkle' and 'say' 'dipingiamo' at the wall).
  *
  * Debug hook window.__bella.street:
  *   st          {x, camX, target, walking, dir, jarShow, jiggle, jarPop} (world x of
@@ -75,39 +77,42 @@
   // tap target above the ground (fraction of the sprite's height) and radius
   // (fraction of U). sign: the picture sign, on a post beside the place (side -1/1).
   var PLACES = [
-    { kind: 'square', f: 0.12, tap: [0, 0.22] },                 // the jar is the target
-    { kind: 'gate', f: 0.32, tap: [0.2, 0.22], sign: 'star', side: 1 },
-    { kind: 'house', f: 0.50, tap: [0.3, 0.28] },
-    { kind: 'bakery', f: 0.68, tap: [0.3, 0.28], sign: 'cake', side: 1 },
-    { kind: 'pond', f: 0.88, tap: [0.5, 0.26], sign: 'octopus', side: -1 }
+    { kind: 'square', f: 0.10, tap: [0, 0.22] },                 // the jar is the target
+    { kind: 'gate', f: 0.26, tap: [0.2, 0.22], sign: 'star', side: 1 },
+    { kind: 'house', f: 0.42, tap: [0.3, 0.28] },
+    { kind: 'wall', f: 0.58, tap: [0.5, 0.28], sign: 'brush', side: 1 },
+    { kind: 'bakery', f: 0.74, tap: [0.3, 0.28], sign: 'cake', side: 1 },
+    { kind: 'pond', f: 0.90, tap: [0.5, 0.26], sign: 'octopus', side: -1 }
   ];
   // Decorations: layer 0 behind the places, 2 in front of them (Bella is in front of all).
+  // Each keeps its distance in px from its neighboring place (the street was
+  // 4 W wide with 5 places; it is 4.8 W with 6).
   var DECOR = [
-    { kind: 'bush', f: 0.02, layer: 2 }, { kind: 'tree', f: 0.055, layer: 0 },
-    { kind: 'flowers', f: 0.045, layer: 2 }, { kind: 'fox', f: 0.16, layer: 2, life: 'fox' },
-    { kind: 'tree', f: 0.25, layer: 0 }, { kind: 'flowers', f: 0.39, layer: 2 },
-    { kind: 'tree', f: 0.42, layer: 0 }, { kind: 'pagi', f: 0.548, layer: 2, life: 'pagi' },
-    { kind: 'clothesline', f: 0.59, layer: 0, life: 'flap' },
-    { kind: 'bush', f: 0.765, layer: 2 }, { kind: 'tree', f: 0.79, layer: 0 },
-    { kind: 'flowers', f: 0.8, layer: 2 }, { kind: 'bush', f: 0.98, layer: 2 }
+    { kind: 'bush', f: 0.017, layer: 2 }, { kind: 'tree', f: 0.046, layer: 0 },
+    { kind: 'flowers', f: 0.0375, layer: 2 }, { kind: 'fox', f: 0.133, layer: 2, life: 'fox' },
+    { kind: 'tree', f: 0.202, layer: 0 }, { kind: 'flowers', f: 0.318, layer: 2 },
+    { kind: 'tree', f: 0.353, layer: 0 }, { kind: 'pagi', f: 0.46, layer: 2, life: 'pagi' },
+    { kind: 'clothesline', f: 0.495, layer: 0, life: 'flap' },
+    { kind: 'bush', f: 0.811, layer: 2 }, { kind: 'tree', f: 0.832, layer: 0 },
+    { kind: 'flowers', f: 0.84, layer: 2 }, { kind: 'bush', f: 0.983, layer: 2 }
   ];
   var FRONT = [0.03, 0.17, 0.3, 0.44, 0.58, 0.71, 0.85, 0.97];   // front flowers (parallax 1.25)
   // The bee by Pagi: a figure-eight in front of his head, in U from his ground
   // point (he faces left); one loop every BEE.T s. Reduced motion: half the size,
   // half the speed.
   var BEE = { x: -0.155, y: 0.25, ax: 0.065, ay: 0.03, T: 2 };
-  var BUTTERFLIES = [{ f: 0.045, ph: 0 }, { f: 0.39, ph: 2.1 }, { f: 0.8, ph: 4.2 }];
-  var START_F = 0.22, END_F = [0.04, 0.96];
+  var BUTTERFLIES = [{ f: 0.0375, ph: 0 }, { f: 0.318, ph: 2.1 }, { f: 0.84, ph: 4.2 }];
+  var START_F = 0.18, END_F = [0.04, 0.96];
   var JAR_H = 0.35, SIGN_R = 0.09, SIGN_H = 0.42;   // in U
   // the after-game jar: shown POP_MIN..POP_MAX s, POP_SETTLE s after the last drop,
   // POP_OUT s to shrink away; at most DROP_MAX stars drop at once (15 a second)
   var POP_MIN = 3, POP_MAX = 5, POP_SETTLE = 1.2, POP_OUT = 0.6, DROP_MAX = 60;
-  var GAMES = { stars: 1, bakery: 1, pond: 1, house: 1 };
+  var GAMES = { stars: 1, bakery: 1, pond: 1, house: 1, paint: 1 };
   var FOOT = 1050;          // rig y of Bella's hooves at rest (Characters.H = 1100)
 
   // L: size-dependent layout, set by resize()
   var L = { ww: 1, gy: 0, u: 1, heroH: 1, speed: 1, ppu: 1 };
-  function worldW() { return Math.max(4 * W, 5.5 * M); }
+  function worldW() { return Math.max(4.8 * W, 6.6 * M); }
   function groundY() { return H - Math.max(H * 0.14, M * 0.16); }
 
   // ------------------------------------------------------------------- state
@@ -225,6 +230,10 @@
         placeFx[i].wig = 1;
         snd('door');
         Core.go('house');
+      } else if (p.kind === 'wall') {
+        snd('sparkle');
+        snd('say', 'dipingiamo');
+        Core.go('paint');
       } else {
         snd('door');
         Core.go('bakery');
@@ -572,7 +581,8 @@
       sync();
       var from = args && args.from;
       st.x = from === 'stars' ? placeX(place('gate')) : from === 'bakery' ? standX(place('bakery'))
-        : from === 'pond' ? standX(place('pond')) : from === 'house' ? standX(place('house')) : START_F * L.ww;
+        : from === 'pond' ? standX(place('pond')) : from === 'house' ? standX(place('house'))
+        : from === 'paint' ? standX(place('wall')) : START_F * L.ww;
       st.dir = 1; st.target = null; st.walking = false; st.jarShow = 0; st.jiggle = 0; st.jarPop = 0; popOn = false;
       st.camX = camGoal();
       pose.walk = 0;

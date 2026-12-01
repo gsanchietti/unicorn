@@ -3,7 +3,7 @@
  * pick up the new version (it applies on the next launch). */
 'use strict';
 
-var VERSION = 'bella-next-9';
+var VERSION = 'bella-next-10';
 var FILES = [
   './',
   'index.html',
@@ -16,6 +16,7 @@ var FILES = [
   'js/art-bakery.js',
   'js/art-pond.js',
   'js/art-house.js',
+  'js/art-mural.js',
   'js/characters.js',
   'js/friends.js',
   'js/audio.js',
@@ -26,6 +27,7 @@ var FILES = [
   'js/scenes/bakery.js',
   'js/scenes/pond.js',
   'js/scenes/house.js',
+  'js/scenes/paint.js',
   'js/scenes/stars.js',
   'assets/fonts/title.woff2',
   'assets/icons/favicon-16.png',

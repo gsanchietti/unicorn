@@ -16,10 +16,12 @@
  *   Town.build(M, DPR)          (re)builds every sprite for this size. The street
  *                               calls it from its resize().
  *   Town.KINDS                  ['square', 'gate', 'house', 'bakery', 'pond', 'tree',
- *                               'bush', 'flowers', 'clothesline', 'fox', 'pagi']
+ *                               'bush', 'flowers', 'clothesline', 'fox', 'pagi', 'wall']
  *                               ('pagi': Pagi the dog sitting, facing left, the
  *                               same dog as in js/friends.js, painted here at the
- *                               street's scale, 0.27 M tall)
+ *                               street's scale, 0.27 M tall; 'wall': the low garden
+ *                               wall that opens the painted wall, 0.56 M wide and
+ *                               0.4 M tall, with a lantern that is lit at night)
  *   Town.sprite(kind, night) -> {c, w, h}
  *                               c: a canvas (w x h CSS px at DPR); w, h in CSS px.
  *                               ANCHORED AT BOTTOM CENTER: the ground contact is
@@ -56,7 +58,8 @@
  *   Town.drawSign(g, x, y, r, kind, t)
  *                               a round picture sign centered at (x, y), radius r.
  *                               kind: 'star' (sky gate), 'cake' (bakery), 'octopus'
- *                               (pond). t: time in seconds, for a soft glow pulse.
+ *                               (pond), 'brush' (the painted wall).
+ *                               t: time in seconds, for a soft glow pulse.
  *
  * Inside, every piece is authored in "design units": 100 units = M. A piece is
  * painted on a scratch layer (fill, paler edge, pencil grain in a deeper shade,
@@ -69,12 +72,12 @@
   var Art = window.Art, PAL = Art.PAL;
   var TAU = Math.PI * 2;
 
-  var KINDS = ['square', 'gate', 'house', 'bakery', 'pond', 'tree', 'bush', 'flowers', 'clothesline', 'fox', 'pagi'];
+  var KINDS = ['square', 'gate', 'house', 'bakery', 'pond', 'tree', 'bush', 'flowers', 'clothesline', 'fox', 'pagi', 'wall'];
   // [width, height] in design units (100 = M)
   var SIZE = {
     square: [100, 64], gate: [80, 130], house: [84, 104], bakery: [98, 132],
     pond: [100, 40], tree: [66, 98], bush: [38, 21], flowers: [34, 18],
-    clothesline: [72, 46], fox: [32, 53], pagi: [24.3, 27],
+    clothesline: [72, 46], fox: [32, 53], pagi: [24.3, 27], wall: [56, 40],
     mouseBalloon: [30, 50], butterfly: [10, 9], bee: [10, 8.4]
   };
   var C = {
@@ -724,6 +727,41 @@
         PAL.leaf, PAL.leafDeep, [1, 2, 5, 6]);
     },
 
+    // The low garden wall she paints on: cream like the room's, round stones on
+    // top, a flower, a star and fresh dabs of paint, a pot with the brush leaning
+    // by it, and a little lantern that lights it at night.
+    wall: function (T, w, h) {
+      var g = T.g, i;
+      piece(T, rrectP(3, 14, 50, 26, 3), '#f8eeda', '#d8c49e', {
+        over: function (g) {
+          line(g, function (g) {
+            [[7, 21, 6], [23, 19.6, 5], [41, 20.5, 5], [10, 35.5, 6], [26, 36.5, 5], [20, 28, 4]].forEach(function (b) { g.moveTo(b[0], b[1]); g.lineTo(b[0] + b[2], b[1]); });
+          }, ID * 0.8, 0.35);
+        }
+      });
+      var stones = [];
+      for (i = 0; i < 6; i++) stones.push([13.6 + i * 7.5, 13.6 - (i % 2) * 0.9, 4.3 - (i % 3) * 0.25]);
+      piece(T, circlesP(stones), C.stone, C.stoneDeep, { union: true });
+      // the lantern on the wall's end
+      line(g, function (g) { g.moveTo(8.5, 15); g.lineTo(8.5, 12); }, ID * 1.6);
+      win(T, ellP(8.5, 8.2, 3.3, 3.8), 8.5, 8.2, 3.3, C.gold, C.goldDeep, null, 2.4);
+      dot(g, 8.5, 4, 1, PAL.ink);
+      // painted on it: a flower on its stalk, a little one, a star, three dabs
+      tube(g, function (g) { g.moveTo(14.5, 27); g.quadraticCurveTo(15.6, 33, 14.6, 38.6); }, PAL.leafDeep, 0.9);
+      flower(g, 14.5, 25, 4.3, PAL.mushroom, PAL.yellow, 5);
+      flower(g, 24.4, 31.4, 2.7, PAL.cloudDeep, '#fff6e8', 5);
+      stamp(g, Art.starSprite(3.6 * K, DPR, { glow: false }), 31.6, 22.6, -0.2);
+      [[PAL.river, 21], [PAL.yellowDeep, 24.2], [PAL.roof, 27.4]].forEach(function (d, i) {
+        tube(g, function (g) { g.moveTo(37.5 + i * 0.8, d[1]); g.quadraticCurveTo(41, d[1] - 1.2, 45 - i * 0.7, d[1] + 0.2); }, d[0], 1.7, ID * 0.5);
+      });
+      // the pot of paint at its foot, and the brush leaning on the wall
+      tube(g, function (g) { g.moveTo(47.6, 39); g.lineTo(52, 19.5); }, C.wood, 1.6);
+      piece(T, ellP(52.3, 18.2, 1.5, 1.5), C.stone, C.stoneDeep, { ink: ID, edge: 0 });
+      piece(T, ellP(52.9, 15.2, 1.9, 3.3, 0.2), PAL.roof, C.roofDeep, { ink: ID * 1.2, edge: 0 });
+      piece(T, smP([[37.4, 31.5], [48.6, 31.5], [48.4, 37], [45.5, 39.7], [40.5, 39.7], [37.6, 37]]), '#fffaf0', '#e3cfae', { ink: ID * 1.2 });
+      piece(T, smP([[36.6, 31], [43, 28.6], [49.4, 31], [48.4, 33], [45.6, 33.2], [45, 35.4], [43.6, 35.4], [43.4, 33.4], [38, 33.2]]), PAL.orange, '#c25e1c', { ink: ID, edge: 0 });
+    },
+
     bush: function (T, w, h) {
       var g = T.g;
       puffs(T, [[11, 15.4, 8.4], [19.4, 11, 9.6], [28.4, 14.6, 8], [5.4, 19.6, 4.6], [33.6, 19.6, 4]], PAL.leafDeep, '#2f7a45', [1, 2]);
@@ -1283,6 +1321,18 @@
         inside: function (g) { light(g, -4, -48, 8, 0.6); }
       });
     },
+    // a brush with a drop of paint
+    brush: function (T) {
+      var g = T.g, iw = T.iw;
+      Art.ink(g, iw * 2 + 17); g.beginPath(); g.moveTo(-42, 50); g.lineTo(12, -12); g.stroke();
+      g.strokeStyle = C.wood; g.lineWidth = 17; g.stroke();
+      piece(T, polyP([[6, -25], [26, -7], [18, 2], [-2, -16]]), C.stone, C.stoneDeep, { ink: iw * 0.9, edge: 0 });
+      piece(T, ellP(29, -31, 12.5, 21, 0.72), PAL.mushroom, PAL.mushroomDeep, {
+        ink: iw, edge: 0,
+        inside: function (g) { light(g, 24, -38, 12, 0.5); }
+      });
+      piece(T, smP([[40, -4], [47, 9], [43, 18], [35, 17], [32, 8]]), PAL.mushroom, PAL.mushroomDeep, { ink: iw * 0.9, edge: 0 });
+    },
     octopus: function (T) {
       var g = T.g, iw = T.iw, i;
       // little arms, then the round head
@@ -1313,10 +1363,10 @@
     piece(T, ellP(0, 0, 100, 100), '#fffaf0', '#e3cfae', { ink: T.iw * 1.3, edge: 0, grain: 0.6 });
     g.strokeStyle = PAL.mushroom; g.lineWidth = 5;
     g.beginPath(); g.arc(0, 0, 87, 0, TAU); g.stroke();
-    var ps = kind === 'star' ? 0.74 : kind === 'cake' ? 1.08 : 1.2, py = kind === 'cake' ? 3 : kind === 'star' ? 0 : -3;
+    var ps = kind === 'star' ? 0.74 : kind === 'cake' ? 1.08 : kind === 'brush' ? 1 : 1.2, py = kind === 'cake' ? 3 : kind === 'octopus' ? -3 : 0;
     g.save(); g.scale(ps, ps); g.translate(0, py);
     T.lg.save(); T.lg.scale(ps, ps); T.lg.translate(0, py);
-    SIGN[kind === 'star' || kind === 'cake' ? kind : 'octopus'](T, r);
+    SIGN[SIGN[kind] ? kind : 'octopus'](T, r);
     T.lg.restore(); g.restore();
     // the soft glow ring, drawn per frame with a pulsing alpha
     var gl = mk(size, size), gg = gl.g, c = size / 2, gr = gg.createRadialGradient(c, c, r * 0.9, c, c, r * 1.4);

@@ -4,9 +4,9 @@
  * except the optional recorded voice cues assets/sounds/<key>.mp3.
  *
  * Public API: window.Sound = { init, isMuted, setMuted, toggleMute, star,
- *   bubble, boing, splat, fanfare, sparkle, clipClop, door, ding, squish, clink, jarPop, plop, rustle, scurry,
+ *   bubble, boing, splat, fanfare, sparkle, clipClop, door, ding, squish, clink, jarPop, plop, rustle, scurry, brush, wipe,
  *   bell, munch, pop, flip, giggle, say, setMood, getMood, setPlace, suspend, resume }
- *   setPlace('street'|'bakery'|'pond'|'house'|'stars') picks the DAY song of a place; setMood('day'|
+ *   setPlace('street'|'bakery'|'pond'|'house'|'paint'|'stars') picks the DAY song of a place; setMood('day'|
  *   'night') still switches to the shared lullaby. Both crossfade at a bar line.
  *
  * Graph:   sfxBus ----\
@@ -374,6 +374,64 @@
     tick(ctx, dest, t, step % 2 === 1 ? 0.03 : 0.01);
   };
 
+  // ---- PAINT song: 16-bar dreamy loop, 84 bpm, C major pentatonic. Same family, but calmer
+  // than the day song: a soft glockenspiel tune with many rests, one slow plucked bass note
+  // per bar (and a soft fifth on the third beat of every other bar), no beat at all.
+  var PAINT_BPM = 84, PAEIGHTH = 60 / PAINT_BPM / 2;
+  var A_A1 = [7, _, _, 9, _, 8, _, _], A_A2 = [7, _, 5, _, _, _, 6, _],
+      A_A3 = [8, _, _, 7, _, 9, _, _], A_A4 = [10, _, 9, _, _, _, _, _],
+      A_B1 = [9, _, 10, _, 12, _, 10, _], A_B2 = [9, _, _, 8, _, 7, _, _],
+      A_B3 = [5, _, 7, _, 6, _, 5, _], A_B4 = [7, _, 5, _, _, _, _, _];
+  var PAINT_MELODY = [A_A1, A_A2, A_A3, A_A4,  A_A1, A_A2, A_A3, A_B4,
+                      A_B1, A_B2, A_B3, A_A4,  A_A1, A_A2, A_A3, A_B4];
+  var PAINT_ROOT = [-12, -17, -15, -19,  -12, -17, -15, -19,  -15, -17, -19, -12,  -12, -17, -15, -12];
+
+  /** One eighth-note slot (0..127) of the 16-bar painting loop. */
+  Synth.paintSlot = function (ctx, dest, t, slot, pass) {
+    var bar = Math.floor(slot / 8), step = slot % 8, alt = (pass % 2) === 1;
+    var m = PAINT_MELODY[bar][step];
+    if (m >= 0) {
+      bell(ctx, dest, t, semis(LADDER_SEMI(m)), (step % 4 === 0) ? 0.34 : 0.27, 0.7);
+      if (alt && bar >= 8 && bar < 12) bell(ctx, dest, t, semis(LADDER_SEMI(m + 2)), 0.08, 0.5);
+    }
+    if (step === 0)                                      // one slow plucked bass note per bar
+      tone(ctx, dest, t, { type: 'triangle', f: semis(PAINT_ROOT[bar]), peak: 0.36, attack: 0.01, dur: PAEIGHTH * 5, lp: 700 });
+    if (step === 4 && (bar % 2) === 1)                   // a soft fifth, every other bar
+      tone(ctx, dest, t, { type: 'triangle', f: semis(PAINT_ROOT[bar] + 7), peak: 0.15, attack: 0.01, dur: PAEIGHTH * 3, lp: 700 });
+  };
+
+  /** Soft wet brush swish, ~0.25 s. n (0..8, the pot) picks one note of the pentatonic
+   *  scale: band-passed noise tuned to it, plus a very quiet tone on the same note. */
+  Synth.brush = function (ctx, dest, t, n) {
+    n = Math.max(0, Math.min(8, Math.round(+n || 0)));
+    var f = pent(n + 5);
+    var src = ctx.createBufferSource(), bp = ctx.createBiquadFilter(), g = ctx.createGain();
+    src.buffer = noiseBuffer(ctx);
+    bp.type = 'bandpass'; bp.Q.value = 2.2;
+    bp.frequency.setValueAtTime(f * 0.8, t);
+    bp.frequency.exponentialRampToValueAtTime(f * 1.25, t + 0.22);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(0.16, t + 0.07);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.25);
+    src.connect(bp); bp.connect(g); g.connect(dest);
+    src.start(t, Math.random() * 0.5); src.stop(t + 0.27);
+    tone(ctx, dest, t, { f: f, peak: 0.05, attack: 0.06, dur: 0.25, lp: 2500 });
+  };
+
+  /** Soft sponge squeak, ~0.2 s: a little rising-falling chirp with damp noise. */
+  Synth.wipe = function (ctx, dest, t) {
+    tone(ctx, dest, t, { f: 620, f2: 940, glide: 0.1, peak: 0.07, attack: 0.04, dur: 0.2, lp: 2200 });
+    tone(ctx, dest, t + 0.06, { f: 1250, f2: 780, glide: 0.1, peak: 0.035, attack: 0.04, dur: 0.14, lp: 2200 });
+    var src = ctx.createBufferSource(), bp = ctx.createBiquadFilter(), g = ctx.createGain();
+    src.buffer = noiseBuffer(ctx);
+    bp.type = 'bandpass'; bp.Q.value = 1.2; bp.frequency.value = 1800;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(0.07, t + 0.06);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.2);
+    src.connect(bp); bp.connect(g); g.connect(dest);
+    src.start(t, Math.random() * 0.5); src.stop(t + 0.22);
+  };
+
   /** Soft cloth or leaf rustle, ~0.3 s: band-passed noise with two small swells. */
   Synth.rustle = function (ctx, dest, t) {
     var src = ctx.createBufferSource(), bp = ctx.createBiquadFilter(), g = ctx.createGain();
@@ -554,7 +612,8 @@
     street: { slots: 128, step: SEIGHTH, fn: Synth.streetSlot, gain: 0.7 },
     bakery: { slots: 128, step: BEIGHTH, fn: Synth.bakerySlot, gain: 0.7 },
     pond: { slots: 128, step: PEIGHTH, fn: Synth.pondSlot, gain: 0.7 },
-    house: { slots: 128, step: HEIGHTH, fn: Synth.houseSlot, gain: 0.7 }
+    house: { slots: 128, step: HEIGHTH, fn: Synth.houseSlot, gain: 0.7 },
+    paint: { slots: 128, step: PAEIGHTH, fn: Synth.paintSlot, gain: 0.7 }
   };
   var XFADE = 3;   // seconds, mood crossfade
 
@@ -564,8 +623,8 @@
   var musicTimer = null, nextSlotTime = 0, slotCounter = 0;
   var mood = 'day', place = 'stars', curMood = 'day', pendingMood = null, songBus = {};
   // curMood / pendingMood hold a SONG key: 'day', 'street', 'bakery', 'pond', 'house' or 'night'.
-  function wantSong() { return mood === 'night' ? 'night' : (place === 'street' || place === 'bakery' || place === 'pond' || place === 'house' ? place : 'day'); }
-  var lastBubble = 0, lastSquish = 0, lastClink = -1e9, lastRustle = -1e9, stepFlip = false;
+  function wantSong() { return mood === 'night' ? 'night' : (place === 'street' || place === 'bakery' || place === 'pond' || place === 'house' || place === 'paint' ? place : 'day'); }
+  var lastBubble = 0, lastSquish = 0, lastClink = -1e9, lastRustle = -1e9, lastBrush = -1e9, lastWipe = -1e9, stepFlip = false;
 
   try {
     var saved = window.localStorage.getItem(MUTE_KEY);
@@ -589,7 +648,7 @@
       sfxBus.connect(master); musicBus.connect(master);
       // one sub-bus per song, so moods can be crossfaded under the shared (ducked) musicBus
       curMood = wantSong(); pendingMood = null;
-      ['day', 'street', 'bakery', 'pond', 'house', 'night'].forEach(function (k) {
+      ['day', 'street', 'bakery', 'pond', 'house', 'paint', 'night'].forEach(function (k) {
         songBus[k] = ctx.createGain();
         songBus[k].gain.value = (k === curMood) ? SONGS[k].gain : 0;
         songBus[k].connect(musicBus);
@@ -649,7 +708,7 @@
   // ---- speech / recorded voice
   var VOICE_TEXT = { via: 'Si vola!', bravissima: 'Bravissima!', laviamo: 'Laviamoli!', puliti: 'Che puliti!', andiamo: 'Andiamo!',
     chebuona: 'Che buona!', grazie: 'Grazie!', preso: 'Preso!',
-    trovato: 'Trovato!', cucu: 'Cuc\u00f9!' };
+    trovato: 'Trovato!', cucu: 'Cuc\u00f9!', dipingiamo: 'Dipingiamo!', chebello: 'Che bello!' };
   // Recorded voice files. Add a key here after dropping assets/sounds/<key>.mp3,
   // e.g. ['bravissima', 'via']. Keys not listed use the browser's Italian voice,
   // so nothing is requested for missing files.
@@ -757,10 +816,10 @@
       } catch (e) { /* ignore */ }
     },
     getMood: function () { return mood; },
-    /** 'street', 'bakery', 'pond', 'house' or 'stars': which day song plays. Night stays the shared lullaby. */
+    /** 'street', 'bakery', 'pond', 'house', 'paint' or 'stars': which day song plays. Night stays the shared lullaby. */
     setPlace: function (p) {
       try {
-        if (p !== 'street' && p !== 'bakery' && p !== 'pond' && p !== 'house' && p !== 'stars') return;
+        if (p !== 'street' && p !== 'bakery' && p !== 'pond' && p !== 'house' && p !== 'paint' && p !== 'stars') return;
         if (p === place) return;
         place = p;
         applySong();
@@ -811,6 +870,24 @@
       } catch (e) { /* never throw into the game */ }
     },
     scurry: function () { playSfx(Synth.scurry); },
+    /** A wet brush swish; n (0..8) is the pot's index, one note of the pentatonic scale. At most 8 per second. */
+    brush: function (n) {
+      try {
+        var now = (window.performance && performance.now) ? performance.now() : Date.now();
+        if (now - lastBrush < 125) return;
+        lastBrush = now;
+        playSfx(Synth.brush, n);
+      } catch (e) { /* never throw into the game */ }
+    },
+    /** A soft sponge squeak. At most 6 per second. */
+    wipe: function () {
+      try {
+        var now = (window.performance && performance.now) ? performance.now() : Date.now();
+        if (now - lastWipe < 165) return;
+        lastWipe = now;
+        playSfx(Synth.wipe);
+      } catch (e) { /* never throw into the game */ }
+    },
 
     say: function (key) {
       try {
