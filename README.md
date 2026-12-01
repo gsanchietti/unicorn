@@ -102,6 +102,8 @@ The voice cues use the browser's Italian voice. To use your own recordings, put 
 | `preso.mp3` | "Preso!" | a bubble catches an octopus in the pond |
 | `trovato.mp3` | "Trovato!" | a friend is found in the house |
 | `cucu.mp3` | "Cucù!" | a friend starts peeking out in the house |
+| `dipingiamo.mp3` | "Dipingiamo!" | the painting place opens |
+| `chebello.mp3` | "Che bello!" | a picture is finished |
 
 ## Update the offline copy
 
