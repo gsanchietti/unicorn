@@ -13,6 +13,7 @@ A gentle browser game for small children. Bella the unicorn and Bongo the teddy 
   - the **bakery** (the pink mushroom house with the cake sign) opens: see below;
   - the **pond** (the octopus sign) opens the bubble pond: see below;
   - the **orange house** opens for hide and seek: see below;
+  - the **garden wall** (the brush sign) opens the painted wall: see below;
   - the **star jar** on the town square jiggles and shows all the stars collected so far, as stars.
 - In the **bakery**, a friend comes in (the husky, then Pagi the dog, the mouse and the lizard) and sits at the counter. A bubble shows the topping they wish for.
   - **Tap a cake** (round, heart or tall). Bongo takes it out of the oven.
@@ -29,6 +30,13 @@ A gentle browser game for small children. Bella the unicorn and Bongo the teddy 
   - **Tap a hiding place**: it wiggles. If a friend hides there (peeking or not), it pops out giggling and runs to stand next to Bella: 1 star. An empty place just wiggles.
   - Be quick: a friend who peeks for a few seconds scurries, giggling, to another hiding place, so you can follow it with your eyes and try again. Nothing is lost. Each friend found in a row makes the next one a little quicker.
   - When all five are found they cheer together: confetti, "Bravissima!" and 2 more stars. Then they run off and hide again. The house button goes back to the street.
+- At the **painted wall**, six pictures from the bedroom wall hang in frames: the moon with its ladder, the mushroom house, the mouse in the balloon, the orange house, the fox with balloons and Pagi with the bee.
+  - **Tap a frame**: the picture opens big, in ink lines only.
+  - **Tap a paint pot**, then **tap a part** of the picture (or drag across several parts): it fills with that color, in colored pencil. Any color goes anywhere. A tap on a line or just beside a part colors the nearest part.
+  - The **rainbow pot** gives each part the next rainbow color. The **sponge** cleans one part back to the wall.
+  - **Hold the bucket of water** for a second: a ring fills around it, then the whole picture is washed clean. Letting go early does nothing, so a slip of the finger never erases a picture.
+  - When every part has a color the picture sways and sparkles, with confetti and "Bravissima!": 3 stars (once each time the picture is opened). She can go on recoloring it.
+  - The colors are saved, so the frames show her pictures the next time. The little frame button goes back to the frames; the house button goes back to the street.
 - In the star game, **tap or hold** the screen: Bella flies up. **Let go**: she floats down gently.
 - Touch the **stars** to collect them. Clouds are harmless and squishy: they wobble like jelly and Bella hops off them with a boing. On the street, tap a cloud in the sky to squish it.
 - The soap bubbles (when washing, and in the pond) bump into each other softly.
@@ -38,7 +46,7 @@ A gentle browser game for small children. Bella the unicorn and Bongo the teddy 
 - After a while (on the street, at the pond and in the star game) the sky turns to sunset and a cozy night with a smiling moon, then back to day. The music changes from a happy tune to a lullaby.
 - The round button at the top right turns the sound on and off. Sound starts after the first tap.
 - Every star also goes into the jar on the street, which keeps the total from all the games. Back on the street after a game, a big jar pops up in the middle of the screen and the new stars drop in one by one and pile up; then it flies back to the town square. Every 10 small stars melt into one big star at the bottom, so the jar never overflows.
-- The house button next to it goes back one step: from the star game, the bakery, the pond or the house to the street, from the street to the start page. Leaving full screen goes back to the start page.
+- The house button next to it goes back one step: from the star game, the bakery, the pond, the house or the painted wall to the street, from the street to the start page. Leaving full screen goes back to the start page.
 
 ## Put it on a phone or tablet
 
@@ -105,7 +113,7 @@ Phones keep the game files for offline play (`sw.js`). After changing any file, 
 cd tests && npm install && npm test    # headless Chrome, a few minutes
 ```
 
-`tests/game.test.js` plays the game and checks the scenes, the street, the bakery, the pond, the house, touch, saving, offline play and that the live game and the preview stay separate (it needs a `main` worktree at `.worktrees/main`, or `MAIN_WORKTREE`). `tests/render.test.js` saves screenshots of every look to `tests/out/` and checks the drawing cost per frame.
+`tests/game.test.js` plays the game and checks the scenes, the street, the bakery, the pond, the house, the painted wall, touch, saving, offline play and that the live game and the preview stay separate (it needs a `main` worktree at `.worktrees/main`, or `MAIN_WORKTREE`). `tests/render.test.js` saves screenshots of every look to `tests/out/` and checks the drawing cost per frame.
 
 ## Preview the next version
 
@@ -117,10 +125,11 @@ The new look is developed on branch `town`. `tools/publish-preview.sh <town-work
 - `js/vendor/matter.min.js`: Matter.js 0.19.0, the physics engine of the star jar (see Third-party)
 - `js/physics.js`: the star jar's world, a springy wobble and a bubble bump
 - `js/art.js`: ink-and-pencil drawings in the style of the bedroom-wall mural (wall, grass and river, stars, clouds, moon, mud, rainbow, bubbles)
-- `js/art-town.js`: the street's drawings (houses, the sky gate, the bakery, the pond, trees, the star jar, the signs)
+- `js/art-town.js`: the street's drawings (houses, the sky gate, the bakery, the pond, the garden wall, trees, the star jar, the signs)
 - `js/art-bakery.js`: the bakery's drawings (the room, counter, oven, cakes, creams, toppings, buttons)
 - `js/art-pond.js`: the pond's drawings (the water, lily pads, reeds, the lizard's rock, the nursery cloud, soap bubbles)
 - `js/art-house.js`: the house's drawings (the room, and the eight hiding places: each a back and a front, with the friend between them)
+- `js/art-mural.js`: the painted wall's pictures (each part a path drawn in code, so a tap is tested against the paths and nothing is read back from the screen), the paint pots and buttons
 - `js/friends.js`: the bakery's friends (the husky, Pagi, the mouse and the lizard) and the pond's reversible octopus, who all play hide and seek in the house
 - `js/audio.js`: sounds and music made in code, plus voice cues
 - `js/characters.js`: Bella and Bongo, drawn and animated
@@ -131,6 +140,7 @@ The new look is developed on branch `town`. `tools/publish-preview.sh <town-work
 - `js/scenes/bakery.js`: the bakery
 - `js/scenes/pond.js`: the bubble pond
 - `js/scenes/house.js`: the house, hide and seek
+- `js/scenes/paint.js`: the painted wall, coloring the pictures
 - `js/scenes/stars.js`: the star game
 - `manifest.webmanifest`, `sw.js`: home-screen install and offline play
 - `assets/icons/`: app and tab icons, drawn by `tools/icons.html` from the game art (open it with `?size=512`; `?pad=0.12` for the maskable icon, `?crop=head` for the tab icon)

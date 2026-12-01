@@ -16,10 +16,12 @@
  *   Town.build(M, DPR)          (re)builds every sprite for this size. The street
  *                               calls it from its resize().
  *   Town.KINDS                  ['square', 'gate', 'house', 'bakery', 'pond', 'tree',
- *                               'bush', 'flowers', 'clothesline', 'fox', 'pagi']
+ *                               'bush', 'flowers', 'clothesline', 'fox', 'pagi', 'wall']
  *                               ('pagi': Pagi the dog sitting, facing left, the
  *                               same dog as in js/friends.js, painted here at the
- *                               street's scale, 0.27 M tall)
+ *                               street's scale, 0.27 M tall; 'wall': the low garden
+ *                               wall that opens the painted wall, 0.56 M wide and
+ *                               0.4 M tall: PLACEHOLDER until the designer paints it)
  *   Town.sprite(kind, night) -> {c, w, h}
  *                               c: a canvas (w x h CSS px at DPR); w, h in CSS px.
  *                               ANCHORED AT BOTTOM CENTER: the ground contact is
@@ -56,7 +58,8 @@
  *   Town.drawSign(g, x, y, r, kind, t)
  *                               a round picture sign centered at (x, y), radius r.
  *                               kind: 'star' (sky gate), 'cake' (bakery), 'octopus'
- *                               (pond). t: time in seconds, for a soft glow pulse.
+ *                               (pond), 'brush' (the painted wall; PLACEHOLDER).
+ *                               t: time in seconds, for a soft glow pulse.
  *
  * Inside, every piece is authored in "design units": 100 units = M. A piece is
  * painted on a scratch layer (fill, paler edge, pencil grain in a deeper shade,
@@ -69,12 +72,12 @@
   var Art = window.Art, PAL = Art.PAL;
   var TAU = Math.PI * 2;
 
-  var KINDS = ['square', 'gate', 'house', 'bakery', 'pond', 'tree', 'bush', 'flowers', 'clothesline', 'fox', 'pagi'];
+  var KINDS = ['square', 'gate', 'house', 'bakery', 'pond', 'tree', 'bush', 'flowers', 'clothesline', 'fox', 'pagi', 'wall'];
   // [width, height] in design units (100 = M)
   var SIZE = {
     square: [100, 64], gate: [80, 130], house: [84, 104], bakery: [98, 132],
     pond: [100, 40], tree: [66, 98], bush: [38, 21], flowers: [34, 18],
-    clothesline: [72, 46], fox: [32, 53], pagi: [24.3, 27],
+    clothesline: [72, 46], fox: [32, 53], pagi: [24.3, 27], wall: [56, 40],
     mouseBalloon: [30, 50], butterfly: [10, 9], bee: [10, 8.4]
   };
   var C = {
@@ -724,6 +727,30 @@
         PAL.leaf, PAL.leafDeep, [1, 2, 5, 6]);
     },
 
+    // PLACEHOLDER: a low cream garden wall with round stones on top, a flower, a
+    // paint pot and a brush leaning on it. The designer paints the real one.
+    wall: function (T, w, h) {
+      var g = T.g, i;
+      piece(T, rrectP(3, 15, 50, 25, 3), '#f3e6cf', '#cdb894', {
+        over: function (g) {
+          line(g, function (g) {
+            for (i = 0; i < 3; i++) { g.moveTo(3, 21.5 + i * 6.2); g.lineTo(53, 21.5 + i * 6.2); }
+            for (i = 0; i < 6; i++) { var x = 9 + i * 8.4 + (i % 2) * 3; g.moveTo(x, 15); g.lineTo(x, 40); }
+          }, ID * 0.8, 0.35);
+        }
+      });
+      var stones = [];
+      for (i = 0; i < 7; i++) stones.push([6 + i * 7.4, 14 - (i % 2) * 0.8, 4.2]);
+      piece(T, circlesP(stones), '#d8d0dc', '#9a8fa8', { union: true });
+      flower(g, 14, 27, 3.2, PAL.mushroom, PAL.yellow, 5);
+      flower(g, 40, 30, 2.8, PAL.cloudDeep, '#fff6e8', 5);
+      // the brush leaning on the wall, and the pot at its foot
+      tube(g, function (g) { g.moveTo(47, 39); g.lineTo(54, 18); }, C.wood, 1.6);
+      piece(T, ellP(54.4, 16.4, 1.8, 3.2, 0.32), PAL.roof, C.roofDeep, { ink: ID * 1.2, edge: 0 });
+      piece(T, rrectP(40, 31, 9, 9, 2.4), PAL.cloud, PAL.cloudDeep, { ink: ID * 1.2 });
+      piece(T, ellP(44.5, 31.4, 4.5, 1.4), PAL.orange, '#c25e1c', { ink: ID, edge: 0 });
+    },
+
     bush: function (T, w, h) {
       var g = T.g;
       puffs(T, [[11, 15.4, 8.4], [19.4, 11, 9.6], [28.4, 14.6, 8], [5.4, 19.6, 4.6], [33.6, 19.6, 4]], PAL.leafDeep, '#2f7a45', [1, 2]);
@@ -1283,6 +1310,15 @@
         inside: function (g) { light(g, -4, -48, 8, 0.6); }
       });
     },
+    // PLACEHOLDER: a brush with a drop of paint
+    brush: function (T) {
+      var g = T.g, iw = T.iw;
+      Art.ink(g, iw * 2 + 16); g.beginPath(); g.moveTo(-40, 48); g.lineTo(16, -16); g.stroke();
+      g.strokeStyle = C.wood; g.lineWidth = 16; g.stroke();
+      piece(T, polyP([[10, -28], [28, -10], [20, -2], [2, -20]]), '#d8d0dc', '#9a8fa8', { ink: iw * 0.9, edge: 0 });
+      piece(T, smP([[18, -38], [34, -46], [46, -50], [40, -36], [30, -22]]), PAL.mushroom, PAL.mushroomDeep, { ink: iw, edge: 0 });
+      piece(T, smP([[40, -6], [46, 8], [42, 16], [34, 14], [32, 6]]), PAL.mushroom, PAL.mushroomDeep, { ink: iw * 0.9, edge: 0 });
+    },
     octopus: function (T) {
       var g = T.g, iw = T.iw, i;
       // little arms, then the round head
@@ -1313,10 +1349,10 @@
     piece(T, ellP(0, 0, 100, 100), '#fffaf0', '#e3cfae', { ink: T.iw * 1.3, edge: 0, grain: 0.6 });
     g.strokeStyle = PAL.mushroom; g.lineWidth = 5;
     g.beginPath(); g.arc(0, 0, 87, 0, TAU); g.stroke();
-    var ps = kind === 'star' ? 0.74 : kind === 'cake' ? 1.08 : 1.2, py = kind === 'cake' ? 3 : kind === 'star' ? 0 : -3;
+    var ps = kind === 'star' ? 0.74 : kind === 'cake' ? 1.08 : kind === 'brush' ? 1 : 1.2, py = kind === 'cake' ? 3 : kind === 'octopus' ? -3 : 0;
     g.save(); g.scale(ps, ps); g.translate(0, py);
     T.lg.save(); T.lg.scale(ps, ps); T.lg.translate(0, py);
-    SIGN[kind === 'star' || kind === 'cake' ? kind : 'octopus'](T, r);
+    SIGN[SIGN[kind] ? kind : 'octopus'](T, r);
     T.lg.restore(); g.restore();
     // the soft glow ring, drawn per frame with a pulsing alpha
     var gl = mk(size, size), gg = gl.g, c = size / 2, gr = gg.createRadialGradient(c, c, r * 0.9, c, c, r * 1.4);

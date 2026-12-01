@@ -1469,3 +1469,399 @@ test('live game and preview stay separate', async (t) => {
     assert.deepStrictEqual(g.errors.filter((e) => !/ERR_INTERNET_DISCONNECTED/.test(e)), []);
   } finally { await g.ctx.close(); await srv.close(); }
 });
+
+// ---------------------------------------------------------------- the painted wall
+// Fairy town step 7: the paint scene, its picture model and the street's wall.
+
+const { playPaint } = require('./helpers');
+const pst = (page) => ev(page, () => {
+  const s = window.__bella.paint.st;
+  return {
+    mode: s.mode, pic: s.pic, tool: s.tool, colors: Object.assign({}, s.colors), filled: s.filled, total: s.total,
+    paid: s.paid, finished: s.finished, composes: s.composes, enters: s.enters, hint: s.hint
+  };
+});
+const pRegions = (page) => ev(page, () => window.__bella.paint.regions());
+const pButtons = (page) => ev(page, () => window.__bella.paint.buttons());
+async function tapPot(page, id) {
+  const b = (await pButtons(page)).find((q) => q.id === id);
+  assert.ok(b, 'button ' + id + ' is shown');
+  await page.mouse.click(b.x, b.y);
+}
+async function tapRegion(page, id) {
+  const r = (await pRegions(page)).find((q) => q.id === id);
+  assert.ok(r, 'region ' + id);
+  await page.mouse.click(r.x, r.y);
+}
+// a synthetic pointer event on the canvas (for a second finger, or many fast ones)
+const ptr = (page, type, x, y, id) => ev(page, (type, x, y, id) => {
+  document.getElementById('game').dispatchEvent(new PointerEvent(type, {
+    pointerId: id, clientX: x, clientY: y, bubbles: true, cancelable: true, pointerType: 'touch', isPrimary: false
+  }));
+}, type, x, y, id);
+const wallPlace = (page) => ev(page, () => window.__bella.street.places().find((p) => p.kind === 'wall'));
+const savedPaintings = (page) => ev(page, () => JSON.parse(localStorage.getItem('bella.paintings')));
+const onScreen = (b, w, h) => b.x - b.r >= -0.5 && b.x + b.r <= w + 0.5 && b.y - b.r >= -0.5 && b.y + b.r <= h + 0.5;
+
+each('the painted wall opens from the street', async ({ page }, s) => {
+  await playPaint(page);
+  assert.strictEqual(await scene(page), 'paint');
+  const vis = await ev(page, () => { const s = getComputedStyle(document.getElementById('home')); return s.display !== 'none' && s.visibility !== 'hidden' && +s.opacity > 0; });
+  assert.strictEqual(vis, true, '#home visible');
+  const fr = await ev(page, () => window.__bella.paint.frames()), M = Math.min(s.w, s.h);
+  assert.strictEqual(fr.length, 6);
+  assert.deepStrictEqual(fr.map((f) => f.pic), ['moon', 'mushroom', 'balloon', 'house', 'fox', 'pagi']);
+  for (const f of fr) {
+    assert.ok(f.r >= 0.13 * M - 0.01, f.pic + ' frame is big enough: r ' + f.r);
+    assert.ok(onScreen(f, s.w, s.h), f.pic + ' frame on screen: ' + JSON.stringify(f));
+  }
+  await ev(page, () => window.__bella.goHome());
+  await waitFor(page, () => window.__bella.scene() === 'street');
+  const st = await streetSt(page), p = await wallPlace(page);
+  assert.ok(Math.abs(st.x - p.x) < 0.05 * st.ww, 'x ' + st.x + ' wall ' + p.x);
+});
+
+each('a tap on a frame opens the picture, back returns', async ({ page }, s) => {
+  await playPaint(page);
+  const f = (await ev(page, () => window.__bella.paint.frames()))[0];
+  await page.mouse.click(f.x, f.y);
+  await waitFor(page, () => window.__bella.paint.st.mode === 'paint', 3000);
+  assert.strictEqual((await pst(page)).pic, f.pic);
+  const r = await ev(page, () => window.__bella.paint.picRect()), M = Math.min(s.w, s.h);
+  assert.ok(r.x >= 0 && r.y >= 0 && r.x + r.s <= s.w && r.y + r.s <= s.h, 'picture on screen: ' + JSON.stringify(r));
+  const bs = await pButtons(page);
+  const grid = bs.filter((b) => b.id !== 'clean'), clean = bs.find((b) => b.id === 'clean');
+  assert.strictEqual(grid.length, 12);
+  assert.ok(clean, 'the clean button is shown');
+  const html = await ev(page, () => ['home', 'mute'].map((id) => { const q = document.getElementById(id).getBoundingClientRect(); return { l: q.left, r: q.right, t: q.top, b: q.bottom }; }));
+  for (const b of bs) {
+    assert.ok(b.r >= 0.06 * M - 0.01, b.id + ' is big enough: r ' + b.r);
+    assert.ok(onScreen(b, s.w, s.h), b.id + ' on screen: ' + JSON.stringify(b));
+    assert.ok(!(b.x + b.r > r.x && b.x - b.r < r.x + r.s && b.y + b.r > r.y && b.y - b.r < r.y + r.s), b.id + ' clear of the picture');
+    for (const q of html) assert.ok(b.x + b.r < q.l || b.x - b.r > q.r || b.y + b.r < q.t || b.y - b.r > q.b, b.id + ' clear of the page buttons');
+    for (const o of bs) if (o !== b) assert.ok(Math.hypot(o.x - b.x, o.y - b.y) >= o.r + b.r - 1, b.id + ' and ' + o.id + ' overlap');
+  }
+  await tapPot(page, 'back');
+  assert.strictEqual((await pst(page)).mode, 'pick');
+});
+
+each('a pot and a tap color a part', async ({ page }) => {
+  await playPaint(page, 'house');
+  const rg = (await pRegions(page))[2], s0 = await starTotal(page);
+  await tapPot(page, 'color:river');
+  assert.strictEqual((await pst(page)).tool, 'color:river');
+  const c0 = (await pst(page)).composes;
+  await tapRegion(page, rg.id);
+  let p = await pst(page);
+  assert.strictEqual((await pRegions(page)).find((q) => q.id === rg.id).color, 'river');
+  assert.strictEqual(p.composes, c0 + 1);
+  assert.strictEqual(p.filled, 1);
+  assert.strictEqual(await starTotal(page), s0);
+  await tapRegion(page, rg.id);
+  p = await pst(page);
+  assert.strictEqual(p.composes, c0 + 1, 'the same color again changes nothing');
+});
+
+each('any color goes anywhere', async ({ page }) => {
+  await playPaint(page, 'fox');
+  const ids = await ev(page, () => window.Mural.COLORS.map((c) => c.id));
+  assert.strictEqual(ids.length, 9);
+  const rg = (await pRegions(page))[5];
+  for (const c of ids) {
+    await tapPot(page, 'color:' + c);
+    await tapRegion(page, rg.id);
+    assert.strictEqual((await pRegions(page)).find((q) => q.id === rg.id).color, c);
+  }
+});
+
+each('the rainbow pot steps through its colors', async ({ page }) => {
+  await playPaint(page, 'mushroom');
+  const rainbow = await ev(page, () => window.Mural.RAINBOW);
+  await tapPot(page, 'rainbow');
+  const rs = (await pRegions(page)).slice(0, 3);
+  for (const r of rs) await page.mouse.click(r.x, r.y);
+  const got = (await pRegions(page)).slice(0, 3).map((q) => q.color);
+  assert.strictEqual(new Set(got).size, 3, 'three different colors: ' + got);
+  got.forEach((c) => assert.ok(rainbow.includes(c), c + ' is a rainbow color'));
+});
+
+each('holding the clean button wipes the picture', async ({ page }) => {
+  await playPaint(page, 'balloon');
+  const rs = await pRegions(page), s0 = await starTotal(page);
+  for (const r of rs.slice(0, 3)) await page.mouse.click(r.x, r.y);
+  const before = (await pst(page)).colors;
+  assert.strictEqual(Object.keys(before).length, 3);
+  const c = (await pButtons(page)).find((b) => b.id === 'clean');
+  await page.mouse.move(c.x, c.y);
+  await page.mouse.down();
+  await hold(page, 500);
+  await page.mouse.up();
+  await hold(page, 100);
+  assert.deepStrictEqual((await pst(page)).colors, before, 'a short press does nothing');
+  await page.mouse.down();
+  await hold(page, 1200);
+  await page.mouse.up();
+  (await pRegions(page)).forEach((q) => assert.strictEqual(q.color, null, q.id + ' wiped'));
+  assert.strictEqual((await pst(page)).filled, 0);
+  assert.deepStrictEqual((await savedPaintings(page)).balloon, {});
+  assert.strictEqual(await starTotal(page), s0);
+});
+
+each('the sponge cleans a part', async ({ page }) => {
+  await playPaint(page, 'pagi');
+  const rs = await pRegions(page), s0 = await starTotal(page);
+  await tapPot(page, 'color:plum');
+  await page.mouse.click(rs[0].x, rs[0].y);
+  await page.mouse.click(rs[1].x, rs[1].y);
+  const f0 = (await pst(page)).filled;
+  await tapPot(page, 'sponge');
+  await page.mouse.click(rs[1].x, rs[1].y);
+  assert.strictEqual((await pRegions(page))[1].color, null);
+  assert.strictEqual((await pRegions(page))[0].color, 'plum');
+  assert.strictEqual((await pst(page)).filled, f0 - 1);
+  assert.strictEqual(await starTotal(page), s0);
+});
+
+each('a drag paints the parts it crosses', async ({ page }) => {
+  await playPaint(page, 'moon');
+  const rs = await pRegions(page), c0 = (await pst(page)).composes;
+  const [a, b, c] = [rs[2], rs[5], rs[7]];
+  await tapPot(page, 'color:orange');
+  await page.mouse.move(a.x, a.y);
+  await page.mouse.down();
+  await page.mouse.move(b.x, b.y);
+  await page.mouse.move(c.x, c.y);
+  await page.mouse.up();
+  const now = await pRegions(page);
+  for (const r of [a, b, c]) assert.strictEqual(now.find((q) => q.id === r.id).color, 'orange', r.id);
+  assert.strictEqual((await pst(page)).composes, c0 + 3);
+});
+
+each('a second finger does nothing', async ({ page }) => {
+  await playPaint(page, 'house');
+  const rs = await pRegions(page);
+  await ptr(page, 'pointerdown', rs[3].x, rs[3].y, 11);
+  await ptr(page, 'pointerdown', rs[6].x, rs[6].y, 12);
+  await ptr(page, 'pointermove', rs[8].x, rs[8].y, 12);
+  await ptr(page, 'pointerup', rs[8].x, rs[8].y, 12);
+  await ptr(page, 'pointerup', rs[3].x, rs[3].y, 11);
+  const now = await pRegions(page);
+  assert.strictEqual(now[3].color, 'mushroom');
+  assert.strictEqual(now[6].color, null);
+  assert.strictEqual(now[8].color, null);
+});
+
+test('a full picture gives three stars once', () => single(async ({ page }) => {
+  await playPaint(page, 'moon');
+  const s0 = await starTotal(page), rs = await pRegions(page);
+  for (const r of rs) await page.mouse.click(r.x, r.y);
+  let p = await pst(page);
+  assert.strictEqual(p.mode, 'done');
+  assert.strictEqual(p.filled, p.total);
+  assert.strictEqual(p.finished, 1);
+  assert.strictEqual(await starTotal(page), s0 + 3);
+  await waitFor(page, () => window.__bella.paint.st.mode === 'paint', 4000);
+  await tapPot(page, 'color:river');
+  await page.mouse.click(rs[0].x, rs[0].y);
+  await tapPot(page, 'sponge');
+  await page.mouse.click(rs[1].x, rs[1].y);
+  await tapPot(page, 'color:leaf');
+  await page.mouse.click(rs[1].x, rs[1].y);
+  p = await pst(page);
+  assert.strictEqual(p.filled, p.total);
+  assert.strictEqual(p.mode, 'paint');
+  assert.strictEqual(await starTotal(page), s0 + 3, 'no more stars in this opening');
+  assert.strictEqual((await ev(page, () => window.__bella.paint.frames())).length, 6);
+}));
+
+each('the pictures are saved and come back', async ({ page }) => {
+  await playPaint(page, 'fox');
+  const rs = await pRegions(page);
+  await tapPot(page, 'color:river');
+  await page.mouse.click(rs[1].x, rs[1].y);
+  await tapPot(page, 'color:wood');
+  await page.mouse.click(rs[4].x, rs[4].y);
+  const want = { [rs[1].id]: 'river', [rs[4].id]: 'wood' };
+  await ev(page, () => window.__bella.goHome());
+  await waitFor(page, () => window.__bella.scene() === 'street');
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForFunction(() => window.__bella && window.__bella.scene, { timeout: 3000 });
+  await playPaint(page, 'fox');
+  assert.deepStrictEqual((await pst(page)).colors, want);
+  const now = await pRegions(page);
+  assert.strictEqual(now[1].color, 'river');
+  assert.strictEqual(now[4].color, 'wood');
+  assert.deepStrictEqual((await ev(page, () => window.__bella.paint.saved())).fox, want);
+});
+
+test('every part can be hit', () => single(async ({ page }) => {
+  const bad = await ev(page, () => {
+    const M = window.Mural, out = [];
+    if (M.PICS.join() !== 'moon,mushroom,balloon,house,fox,pagi') out.push('PICS ' + M.PICS);
+    for (const pic of M.PICS) {
+      const rs = M.regions(pic), ids = rs.map((r) => r.id);
+      if (rs.length < 6 || rs.length > 12) out.push(pic + ': ' + rs.length + ' regions');
+      if (new Set(ids).size !== ids.length) out.push(pic + ': ids not unique');
+      for (const r of rs) {
+        if (!(r.path instanceof Path2D)) out.push(pic + '.' + r.id + ': no Path2D');
+        const [x, y] = r.at;
+        if (M.hit(pic, x, y, false) !== r.id) out.push(pic + '.' + r.id + ' at ' + r.at + ' hits ' + M.hit(pic, x, y, false));
+        for (let k = 0; k < 8; k++) {
+          const a = k * Math.PI / 4, px = x + Math.cos(a) * 35, py = y + Math.sin(a) * 35;
+          const h = M.hit(pic, px, py, false);
+          if (h !== r.id) out.push(pic + '.' + r.id + ' ring ' + k + ' hits ' + h);
+        }
+        const b = r.box;
+        if (!(x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h)) out.push(pic + '.' + r.id + ': at outside its box');
+      }
+    }
+    return out;
+  });
+  assert.deepStrictEqual(bad, []);
+}));
+
+// Review focus 1: rapid taps and drags on parts and pots.
+test('rapid taps and drags paint once each', () => single(async ({ page }) => {
+  await playPaint(page, 'mushroom');
+  const s0 = await starTotal(page);
+  const res = await ev(page, () => new Promise((done) => {
+    const P = window.__bella.paint, cv = document.getElementById('game');
+    const rs = P.regions(), bs = P.buttons(), st = P.st;
+    const btn = (id) => bs.find((b) => b.id === id);
+    const pots = ['color:roof', 'color:leaf', 'sponge', 'color:river', 'color:plum', 'color:moon', 'sponge', 'color:wood'];
+    const evs = [];
+    pots.forEach((pot, i) => {
+      const b = btn(pot), a = rs[(i * 3) % rs.length], c = rs[(i * 3 + 4) % rs.length];
+      evs.push(['pointerdown', b.x, b.y, { pot }], ['pointerup', b.x, b.y]);
+      evs.push(['pointerdown', a.x, a.y, { region: a.id }], ['pointermove', c.x, c.y, { region: c.id }], ['pointerup', c.x, c.y]);
+    });
+    // the model: what each part should end up with, and how many changes
+    let tool = 'color:mushroom', last = null, changes = 0;
+    const want = Object.assign({}, st.colors);
+    const touch = (id) => {
+      const v = tool === 'sponge' ? undefined : tool.slice(6);
+      if (want[id] !== v) { changes++; if (v) want[id] = v; else delete want[id]; }
+    };
+    const c0 = st.composes;
+    let i = 0;
+    const id = setInterval(() => {
+      const e = evs[i++];
+      if (e[3] && e[3].pot) tool = e[3].pot;
+      if (e[3] && e[3].region && e[3].region !== last) { touch(e[3].region); last = e[3].region; }
+      if (e[0] === 'pointerup') last = null;
+      cv.dispatchEvent(new PointerEvent(e[0], { pointerId: 21, clientX: e[1], clientY: e[2], bubbles: true, cancelable: true, pointerType: 'touch' }));
+      if (i >= evs.length) {
+        clearInterval(id);
+        done({ n: evs.length, want, changes, composes: st.composes - c0, colors: Object.assign({}, st.colors) });
+      }
+    }, 1000 / evs.length);
+  }));
+  assert.strictEqual(res.n, 40);
+  assert.deepStrictEqual(res.colors, res.want, 'each part has the color of its last touch');
+  assert.ok(res.composes <= res.changes, 'composes ' + res.composes + ' <= changes ' + res.changes);
+  assert.strictEqual(await starTotal(page), s0 + ((await pst(page)).paid ? 3 : 0));
+  // finish the picture
+  await tapPot(page, 'color:leaf');
+  for (const r of await pRegions(page)) if (!r.color) await page.mouse.click(r.x, r.y);
+  const p = await pst(page);
+  assert.strictEqual(p.filled, p.total);
+  assert.strictEqual(await starTotal(page), s0 + 3, 'three stars, once');
+}));
+
+// Review focus 2: taps on lines, between parts and just outside the picture.
+test('a tap on a line colors the nearest part', () => single(async ({ page }) => {
+  await playPaint(page, 'house');
+  const spot = await ev(page, () => {
+    const M = window.Mural, pic = 'house', rs = M.regions(pic), cands = [];
+    for (let i = 0; i < rs.length; i++) {
+      for (let j = i + 1; j < rs.length; j++) cands.push([(rs[i].at[0] + rs[j].at[0]) / 2, (rs[i].at[1] + rs[j].at[1]) / 2]);
+    }
+    rs.forEach((r) => {
+      const b = r.box, cx = b.x + b.w / 2, cy = b.y + b.h / 2;
+      cands.push([b.x - 8, cy], [b.x + b.w + 8, cy], [cx, b.y - 8], [cx, b.y + b.h + 8]);
+    });
+    const line = cands.find((c) => c[0] > 0 && c[0] < 1000 && c[1] > 0 && c[1] < 1000 && M.hit(pic, c[0], c[1], false) === null && M.hit(pic, c[0], c[1], true));
+    const free = [[5, 5], [995, 5], [5, 995], [995, 995], [-40, -40], [1040, -40], [-40, 1040], [1040, 1040]]
+      .find((c) => M.hit(pic, c[0], c[1], true) === null);
+    return { line, want: line && M.hit(pic, line[0], line[1], true), free };
+  });
+  assert.ok(spot.line, 'a point between parts');
+  assert.ok(spot.free, 'a corner clear of every part');
+  const r = await ev(page, () => window.__bella.paint.picRect());
+  const scr = (q) => [r.x + q[0] * r.s / 1000, r.y + q[1] * r.s / 1000];
+  const p0 = await pst(page);
+  const [lx, ly] = scr(spot.line);
+  assert.strictEqual(await ev(page, (x, y) => window.__bella.paint.hit(x, y), lx, ly), spot.want);
+  await page.mouse.click(lx, ly);
+  const p1 = await pst(page);
+  assert.deepStrictEqual(Object.keys(p1.colors), [spot.want], 'exactly the nearest part: ' + JSON.stringify(p1.colors));
+  assert.strictEqual(p1.composes, p0.composes + 1);
+  const [fx, fy] = scr(spot.free);
+  await page.mouse.click(fx, fy);
+  const p2 = await pst(page);
+  assert.deepStrictEqual(p2.colors, p1.colors, 'far from every part nothing changes');
+  assert.strictEqual(p2.composes, p1.composes);
+}));
+
+// Review focus 3: resize or rotation mid-picture.
+test('resize keeps the colors', () => single(async ({ page }) => {
+  await playPaint(page, 'pagi');
+  let rs = await pRegions(page);
+  await tapPot(page, 'color:roof');
+  for (const r of rs.slice(0, 3)) await page.mouse.click(r.x, r.y);
+  const before = (await pst(page)).colors;
+  let n = 3;
+  for (const vp of [LANDSCAPE, PORTRAIT]) {
+    await page.setViewport(vp);
+    await hold(page, 500);                  // the resize debounce
+    assert.deepStrictEqual((await pst(page)).colors, Object.assign({}, before, ...rs.slice(3, n).map((q) => ({ [q.id]: 'roof' }))));
+    const pr = await ev(page, () => window.__bella.paint.picRect());
+    assert.ok(pr.x >= 0 && pr.y >= 0 && pr.x + pr.s <= vp.width && pr.y + pr.s <= vp.height, 'picture on screen: ' + JSON.stringify(pr));
+    for (const b of await pButtons(page)) assert.ok(onScreen(b, vp.width, vp.height), b.id + ' on screen ' + JSON.stringify(b));
+    rs = await pRegions(page);
+    const q = rs[n];
+    assert.strictEqual(await ev(page, (x, y) => window.__bella.paint.hit(x, y), q.x, q.y), q.id);
+    await page.mouse.click(q.x, q.y);
+    assert.strictEqual((await pRegions(page))[n].color, 'roof', q.id + ' painted after the resize');
+    n++;
+  }
+}));
+
+// Review focus 4: corrupt or old saved data.
+test('corrupt saved paintings are ignored', () => single(async ({ page }) => {
+  const BAD = ['x{', '{"moon":5}', '{"zzz":{"a":"roof"}}', '[1,2]', 'null', '"moon"',
+    '{"moon":{"nope":"roof","crescent":"blue","ladder":7}}', 'a'.repeat(1 << 20)];
+  for (const v of BAD) {
+    await ev(page, (v) => localStorage.setItem('bella.paintings', v), v);
+    await page.reload({ waitUntil: 'load' });
+    await page.waitForFunction(() => window.__bella && window.__bella.scene, { timeout: 3000 });
+    await playPaint(page);
+    const saved = await ev(page, () => window.__bella.paint.saved());
+    for (const pic of Object.keys(saved)) assert.deepStrictEqual(saved[pic], {}, v.slice(0, 40) + ': ' + pic);
+    (await ev(page, () => window.__bella.paint.frames())).forEach((f) => assert.strictEqual(f.full, false));
+  }
+  // a valid part survives among bad ones
+  await ev(page, () => localStorage.setItem('bella.paintings', JSON.stringify({
+    house: { wall: 'river', nope: 'river', roof: 'blue', door: 5 }, unknown: { a: 'b' }, fox: 'x'
+  })));
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForFunction(() => window.__bella && window.__bella.scene, { timeout: 3000 });
+  await playPaint(page, 'house');
+  assert.deepStrictEqual((await ev(page, () => window.__bella.paint.saved())).house, { wall: 'river' });
+  assert.deepStrictEqual((await pst(page)).colors, { wall: 'river' });
+  const rs = await pRegions(page), door = rs.find((q) => q.id === 'door');
+  await page.mouse.click(door.x, door.y);
+  const after = await savedPaintings(page);
+  assert.deepStrictEqual(after.house, { wall: 'river', door: 'mushroom' });
+  assert.ok(!('unknown' in after), 'unknown pictures are dropped');
+}));
+
+test('every game script is cached by the service worker', () => {
+  const fs = require('fs'), root = path.resolve(__dirname, '..');
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8'), sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
+  const scripts = [...html.matchAll(/<script src="([^"]+)"/g)].map((m) => m[1]);
+  assert.ok(scripts.includes('js/art-mural.js') && scripts.includes('js/scenes/paint.js'));
+  assert.ok(scripts.indexOf('js/art-mural.js') === scripts.indexOf('js/art-house.js') + 1, 'art-mural.js after art-house.js');
+  assert.ok(scripts.indexOf('js/scenes/paint.js') === scripts.indexOf('js/scenes/house.js') + 1, 'paint.js after house.js');
+  for (const s of scripts) assert.ok(sw.includes("'" + s + "'"), s + ' is in FILES');
+});

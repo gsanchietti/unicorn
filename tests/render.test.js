@@ -5,7 +5,7 @@ const { test, before, after } = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
-const { startServer, launch, openGame, scene, tapPlay, playStars, playBakery, playPond, playHouse, hold } = require('./helpers');
+const { startServer, launch, openGame, scene, tapPlay, playStars, playBakery, playPond, playHouse, playPaint, hold } = require('./helpers');
 
 const OUT = process.env.RENDER_OUT || path.join(__dirname, 'out');
 const BUDGET_MS = 8;
@@ -111,8 +111,8 @@ test('town sheet', () => open(390, 844, async (page) => {
       g.drawImage(tile.c, x, base - tile.h, tile.w, tile.h);
       // the jar at a few totals, and the signs
       [0, 7, 23, 60, 130].forEach((n, i) => T.drawJar(g, 1700 + i * 150, y0 + 900, U * 0.6, n, 0));
-      ['star', 'cake', 'octopus'].forEach((k, i) => T.drawSign(g, 1760 + i * 240, y0 + 110, 80, k, 0.7));
-      ['star', 'cake', 'octopus'].forEach((k, i) => T.drawSign(g, 1760 + i * 240, y0 + 260, 30, k, 0.7));
+      ['star', 'cake', 'octopus', 'brush'].forEach((k, i) => T.drawSign(g, 1640 + i * 200, y0 + 110, 80, k, 0.7));
+      ['star', 'cake', 'octopus', 'brush'].forEach((k, i) => T.drawSign(g, 1640 + i * 200, y0 + 260, 30, k, 0.7));
     }
     return c.toDataURL('image/png');
   });
@@ -125,7 +125,8 @@ test('street, Pagi and the bee', () => open(390, 844, async (page) => {
   await ev(page, () => {
     const b = window.__bella;
     b.setTime('day');
-    b.street.st.x = b.street.worldW() * 0.479;
+    // a little left of the house door (as before the street got its sixth place)
+    b.street.st.x = b.street.places().find((p) => p.kind === 'house').x - 0.0175 * b.street.worldW();
     b.street.st.dir = 1;
   });
   await hold(page, 1500);                   // the camera catches up
@@ -137,6 +138,22 @@ test('street, Pagi and the bee', () => open(390, 844, async (page) => {
   await ev(page, () => window.__bella.setTime('night'));
   await hold(page, 2500);
   await shot(page, 'street-pagi-night');
+}));
+
+// The painted wall on the street, between the house (with Pagi and the clothesline) and the bakery.
+test('street, the painted wall', () => open(390, 844, async (page) => {
+  await toStreet(page);
+  await ev(page, () => {
+    const b = window.__bella;
+    b.setTime('day');
+    b.street.st.x = b.street.places().find((p) => p.kind === 'wall').x;
+    b.street.st.dir = -1;
+  });
+  await hold(page, 1500);                   // the camera catches up
+  await shot(page, 'street-wall');
+  await ev(page, () => window.__bella.setTime('night'));
+  await hold(page, 2500);
+  await shot(page, 'street-wall-night');
 }));
 
 test('street, phone landscape', () => open(844, 390, async (page) => {
@@ -404,6 +421,73 @@ test('house, phone landscape', () => open(844, 390, async (page) => {
 // friends behind it at hide and at peek (drawn as the scene draws them), on the
 // room's wall color. Also measures the cover: at hide a front shows (almost)
 // nothing of a friend, at peek a good part of it.
+// ---------------------------------------------------------------- the painted wall
+// Every picture fully colored (through storage), the frames, an open picture and
+// the "done" sway; the render cost in pick and in paint, and no recompose while idle.
+const fillAll = (page) => ev(page, () => {
+  const M = window.Mural, all = {};
+  M.PICS.forEach((pic, j) => {
+    all[pic] = {};
+    M.regions(pic).forEach((r, i) => { all[pic][r.id] = M.COLORS[(i * 4 + j) % M.COLORS.length].id; });
+  });
+  localStorage.setItem('bella.paintings', JSON.stringify(all));
+});
+test('paint: frames, painting and done, within the render budget', () => open(390, 844, async (page) => {
+  await fillAll(page);
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForFunction(() => window.__bella && window.__bella.scene);
+  await playPaint(page);
+  await frames(page, 3);
+  await shot(page, 'paint-frames');
+  assert.ok((await ev(page, () => window.__bella.paint.frames())).every((f) => f.full), 'every frame is full');
+  await frames(page, 125);
+  const pick = await ev(page, () => window.__bella.frameMs());
+  await ev(page, () => window.__bella.paint.open('house'));
+  await page.waitForFunction(() => window.__bella.paint.st.mode === 'paint', { timeout: 3000, polling: 30 });
+  await hold(page, 300);
+  const c0 = await ev(page, () => window.__bella.paint.st.composes);
+  await hold(page, 1000);
+  assert.strictEqual(await ev(page, () => window.__bella.paint.st.composes), c0, 'no recompose while idle');
+  await shot(page, 'paint-open');
+  await frames(page, 125);
+  const paint = await ev(page, () => window.__bella.frameMs());
+  // sponge a part and paint it again: the picture is finished
+  const tap = async (id) => { const b = await ev(page, (id) => window.__bella.paint.buttons().find((q) => q.id === id), id); await page.mouse.click(b.x, b.y); };
+  const rg = (await ev(page, () => window.__bella.paint.regions()))[3];
+  await tap('sponge');
+  await page.mouse.click(rg.x, rg.y);
+  await tap('color:moon');
+  await page.mouse.click(rg.x, rg.y);
+  assert.strictEqual(await ev(page, () => window.__bella.paint.st.mode), 'done');
+  await hold(page, 900);                    // confetti falling, the stars flying
+  await shot(page, 'paint-done');
+  await frames(page, 60);
+  const done = await ev(page, () => window.__bella.frameMs());
+  console.log('paint render ms/frame @390x844 DPR2 (pick, paint, done):', pick.toFixed(3), paint.toFixed(3), done.toFixed(3));
+  fs.writeFileSync(path.join(OUT, 'paint-cost.json'), JSON.stringify({ pick, paint, done }, null, 2) + '\n');
+  assert.ok(pick > 0 && paint > 0, 'paint: frameMs() measured nothing');
+  assert.ok(pick < BUDGET_MS, 'paint render (pick) ' + pick.toFixed(2) + ' ms >= ' + BUDGET_MS + ' ms');
+  assert.ok(paint < BUDGET_MS, 'paint render (paint) ' + paint.toFixed(2) + ' ms >= ' + BUDGET_MS + ' ms');
+}));
+
+test('paint, phone landscape', () => open(844, 390, async (page) => {
+  await playPaint(page);
+  await frames(page, 3);
+  await shot(page, 'paint-frames-landscape');
+  await ev(page, () => window.__bella.paint.open('pagi'));
+  await page.waitForFunction(() => window.__bella.paint.st.mode === 'paint', { timeout: 3000, polling: 30 });
+  const rs = await ev(page, () => window.__bella.paint.regions());
+  const bs = await ev(page, () => window.__bella.paint.buttons());
+  const pots = ['color:orange', 'color:leaf', 'color:cloud', 'rainbow'];
+  for (let i = 0; i < 5; i++) {
+    const b = bs.find((q) => q.id === pots[i % pots.length]);
+    await page.mouse.click(b.x, b.y);
+    await page.mouse.click(rs[i].x, rs[i].y);
+  }
+  await hold(page, 500);
+  await shot(page, 'paint-landscape');
+}));
+
 test('house sheet, and every front hides and shows every friend', () => open(390, 844, async (page) => {
   const res = await ev(page, () => {
     const Hs = window.House, F = window.Friends, U = 260, dpr = 2, PEEK_UP = 0.6, OCTO_K = 0.85;

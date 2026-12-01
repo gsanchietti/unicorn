@@ -122,4 +122,25 @@ async function playHouse(page) {
   await wait(() => window.__bella.scene() === 'house' && window.__bella.house.st.mode === 'seek');
 }
 
-module.exports = { startServer, launch, openGame, scene, tapPlay, playStars, playBakery, playPond, playHouse, hold };
+// Start page -> street -> through the painted wall, until the frames are up (mode
+// 'pick') and the fade in is over. With pic: that picture is opened (mode 'paint').
+// Bella is put at the wall first, as in playBakery.
+async function playPaint(page, pic) {
+  const wait = (fn) => page.waitForFunction(fn, { timeout: 15000, polling: 50 });
+  await tapPlay(page);
+  await wait(() => window.__bella.scene() === 'street');
+  await hold(page, 600);
+  await page.evaluate(() => {
+    const b = window.__bella.street, p = b.places().find((q) => q.kind === 'wall');
+    b.st.x = p.x;
+    b.enter('wall');
+  });
+  await wait(() => window.__bella.scene() === 'paint' && window.__bella.paint.st.mode === 'pick');
+  await hold(page, 500);                    // the fade in ignores taps
+  if (pic) {
+    await page.evaluate((pic) => window.__bella.paint.open(pic), pic);
+    await wait(() => window.__bella.paint.st.mode === 'paint');
+  }
+}
+
+module.exports = { startServer, launch, openGame, scene, tapPlay, playStars, playBakery, playPond, playHouse, playPaint, hold };
