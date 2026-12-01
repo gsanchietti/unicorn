@@ -232,6 +232,11 @@ After step 1, work stops until the owner has tried the preview and approved the 
    - **Kept:** the colors are saved as small data (`bella.paintings`), so the frames show her pictures the next time, and she goes on where she stopped.
    - **Built for `file://`:** every part is a path drawn in code and taps are tested against the paths. No pixels are read, so there is no flood fill.
 
+## Ideas for later (not planned yet)
+
+- **Pop-up book street (owner, 2026-12-01):** keep the flat mural drawings, but stand them as paper cut-outs at different depths, with a white paper edge and a soft shadow. The camera tilts a little as Bella walks, and each house pops up like a pop-up book the first time she comes near. A minimal preview is in `tools/popup-preview.html` (CSS 3D transforms, no WebGL, no library; screenshot `docs/superpowers/review/popup/popup-3d.jpg`). Before building it for the whole street: a speed check on a real phone. The full street draft cost about 21 ms of script per frame in headless Chrome before any tuning.
+- Other ideas from the owner's list: bedtime (tuck the friends in), a music room, pasta-making in the bakery, recorded family voices.
+
 ## Left to the builder
 
 - Exact sizes, speeds, colors and timings, tuned by playing at phone and tablet sizes.
