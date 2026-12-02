@@ -1,6 +1,6 @@
 # Fairy town: where the work stands
 
-Updated 2026-12-01.
+Updated 2026-12-02.
 
 ## Done (branch `town`, preview at https://gsanchietti.github.io/unicorn/next/)
 
@@ -13,7 +13,9 @@ Updated 2026-12-01.
 | Bakery: give the cake by tapping the friend / big give button | `plans/2026-11-25-bakery-serve.md` | Published |
 | 4. The bubble pond | `plans/2026-11-25-fairy-town-step4-pond.md` | Published |
 | 5. Physics extras (Matter.js jar, squishy clouds, bumping bubbles) | `plans/2026-11-25-fairy-town-step5-physics.md` | Published |
-| 6. The house: hide and seek | `plans/2026-11-25-fairy-town-step6-house.md` | Published (`bella-next-8`, main `14552dc`) |
+| 6. The house: hide and seek | `plans/2026-11-25-fairy-town-step6-house.md` | Published |
+| Pagi and the bee on the street | (spec gap fix) | Published |
+| 7. Painting the wall | `plans/2026-12-01-fairy-town-step7-painting.md` | Published (`bella-next-10`, main `ff09c2a`) |
 
 `cd tests && npm test` passed 140 of 140 at step 5. The full suite takes over 10 minutes. The live game (`/`, `bella-v4`) is unchanged.
 
@@ -23,13 +25,14 @@ Plan `plans/2026-11-25-fairy-town-step6-house.md`, ledger `progress/2026-11-25-f
 
 ## Next
 
-1. **The owner tries steps 4, 5 and 6 on `/next/` (the house is new).** Open points:
+1. **The owner tries steps 4 to 7 on `/next/` (the painting wall is new).** Open points:
    - the octopus's grumpy face (too cross?);
    - the empty sky above Bella in the portrait pond (about 110 px; it comes from the horn-meets-arcs rule);
    - nothing has been heard by ear yet;
    - the lizard looks frog-like, and Bongo is slightly soft in the bakery;
    - the stars have 5 points, but the mural's stars have 6.
-2. **Then, when the owner says so, `town` replaces the live game.**
+2. **Idea kept for later, not planned:** the pop-up book street (spec "Ideas for later", preview `tools/popup-preview.html`).
+3. **Then, when the owner says so, `town` replaces the live game.**
    - First the final whole-branch review (deferred from step 1).
    - The `sw.js` `VERSION` and cache prefix go back to the `bella-v` series.
    - `next/` is removed.
