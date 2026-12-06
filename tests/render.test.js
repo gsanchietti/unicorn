@@ -75,7 +75,7 @@ test('street in day and night, within the render budget', () => open(390, 844, a
 
 // Town sheet: every Town sprite by day and by night (Pagi too), the life sprites
 // (the mouse's balloon, the butterfly, the bee), the jar
-// at several totals and the three signs, on the wall color.
+// at several totals and the five signs, on the wall color.
 test('town sheet', () => open(390, 844, async (page) => {
   // how long the street waits for its sprites on this phone (once per resize)
   const buildMs = await ev(page, () => {
@@ -111,8 +111,8 @@ test('town sheet', () => open(390, 844, async (page) => {
       g.drawImage(tile.c, x, base - tile.h, tile.w, tile.h);
       // the jar at a few totals, and the signs
       [0, 7, 23, 60, 130].forEach((n, i) => T.drawJar(g, 1700 + i * 150, y0 + 900, U * 0.6, n, 0));
-      ['star', 'cake', 'octopus', 'brush'].forEach((k, i) => T.drawSign(g, 1640 + i * 200, y0 + 110, 80, k, 0.7));
-      ['star', 'cake', 'octopus', 'brush'].forEach((k, i) => T.drawSign(g, 1640 + i * 200, y0 + 260, 30, k, 0.7));
+      ['star', 'cake', 'octopus', 'brush', 'hide'].forEach((k, i) => T.drawSign(g, 1560 + i * 180, y0 + 110, 80, k, 0.7));
+      ['star', 'cake', 'octopus', 'brush', 'hide'].forEach((k, i) => T.drawSign(g, 1560 + i * 180, y0 + 260, 30, k, 0.7));
     }
     return c.toDataURL('image/png');
   });

@@ -58,7 +58,8 @@
  *   Town.drawSign(g, x, y, r, kind, t)
  *                               a round picture sign centered at (x, y), radius r.
  *                               kind: 'star' (sky gate), 'cake' (bakery), 'octopus'
- *                               (pond), 'brush' (the painted wall).
+ *                               (pond), 'brush' (the painted wall), 'hide' (the house:
+ *                               a friend peeks over a box).
  *                               t: time in seconds, for a soft glow pulse.
  *
  * Inside, every piece is authored in "design units": 100 units = M. A piece is
@@ -1333,6 +1334,39 @@
       });
       piece(T, smP([[40, -4], [47, 9], [43, 18], [35, 17], [32, 8]]), PAL.mushroom, PAL.mushroomDeep, { ink: iw * 0.9, edge: 0 });
     },
+    // hide and seek: a friend (Pagi's brown) peeks over the edge of a box, with
+    // two ears, big googly eyes, a smile and two paws on the edge
+    hide: function (T) {
+      var g = T.g, iw = T.iw;
+      [-1, 1].forEach(function (d) {
+        piece(T, ellP(d * 30, -40, 13, 23, d * 0.42), C.pagiEar, C.pagiDeep, { ink: iw, edge: 0 });
+      });
+      piece(T, ellP(0, -6, 43, 37), C.pagi, C.pagiDeep, {
+        ink: iw,
+        inside: function (g) { light(g, -12, -24, 26, 0.35); },
+        over: function (g) {
+          g.fillStyle = 'rgba(255,170,150,0.7)';
+          g.beginPath(); g.ellipse(-30, 8, 7, 4.5, 0, 0, TAU); g.ellipse(30, 8, 7, 4.5, 0, 0, TAU); g.fill();
+        }
+      });
+      // googly eyes, looking a little to one side
+      [-16, 16].forEach(function (x) {
+        piece(T, ellP(x, -16, 13.5, 14.5), '#ffffff', '#d9dbe6', { ink: iw * 0.8, edge: 0, grain: 0.2 });
+        dot(g, x + 3, -13, 6.6, PAL.ink);
+        dot(g, x + 5, -15.6, 2.2, '#ffffff');
+      });
+      dot(g, 0, 0, 4.4, PAL.ink);
+      line(g, function (g) { g.moveTo(-11, 4); g.quadraticCurveTo(0, 16, 11, 4); }, iw * 0.8);
+      // the box in front, its rim, and the paws over the rim
+      piece(T, rrectP(-47, 27, 94, 31, 8), PAL.sky, PAL.skyDeep, { ink: iw });
+      piece(T, rrectP(-54, 19, 108, 15, 7), '#cdeafa', PAL.skyDeep, { ink: iw, edge: 0 });
+      [-28, 28].forEach(function (x) {
+        piece(T, ellP(x, 20, 11, 8.5), C.pagi, C.pagiDeep, {
+          ink: iw * 0.9, edge: 0,
+          over: function (g) { line(g, function (g) { g.moveTo(x - 3.5, 22); g.lineTo(x - 3.5, 27); g.moveTo(x + 3.5, 22); g.lineTo(x + 3.5, 27); }, iw * 0.5); }
+        });
+      });
+    },
     octopus: function (T) {
       var g = T.g, iw = T.iw, i;
       // little arms, then the round head
@@ -1363,7 +1397,7 @@
     piece(T, ellP(0, 0, 100, 100), '#fffaf0', '#e3cfae', { ink: T.iw * 1.3, edge: 0, grain: 0.6 });
     g.strokeStyle = PAL.mushroom; g.lineWidth = 5;
     g.beginPath(); g.arc(0, 0, 87, 0, TAU); g.stroke();
-    var ps = kind === 'star' ? 0.74 : kind === 'cake' ? 1.08 : kind === 'brush' ? 1 : 1.2, py = kind === 'cake' ? 3 : kind === 'octopus' ? -3 : 0;
+    var ps = kind === 'star' ? 0.74 : kind === 'cake' ? 1.08 : kind === 'brush' ? 1 : kind === 'hide' ? 1.12 : 1.2, py = kind === 'cake' ? 3 : kind === 'octopus' ? -3 : kind === 'hide' ? -4 : 0;
     g.save(); g.scale(ps, ps); g.translate(0, py);
     T.lg.save(); T.lg.scale(ps, ps); T.lg.translate(0, py);
     SIGN[SIGN[kind] ? kind : 'octopus'](T, r);
