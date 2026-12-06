@@ -208,16 +208,14 @@ Script order in `index.html` matters: `js/art.js`, `js/vendor/matter.min.js`, `j
 - **Cache-bust after a deploy when checking the live site.** In the page, `fetch()` each changed file with `{ cache: 'reload' }`, then `location.reload()`.
   - A `?v=N` query alone is not enough. Once the service worker is installed, it matches with `ignoreSearch: true`. Bump `VERSION` too, or unregister the worker in DevTools.
 
-## Preview flow (the `town` work and `/next/`)
+## Release and preview flow
 
-The fairy town work lives on branch `town`; `main` is the live game and stays as it is. To let the owner look at `town` on a phone without touching the live game, a copy of it is published at https://gsanchietti.github.io/unicorn/next/.
+Since 2026-12-06 the live game at https://gsanchietti.github.io/unicorn/ IS the fairy town (`main` root = the game from `town`). Work still happens on `town`; `main` gets it in two ways:
 
-1. `git worktree add .worktrees/main main` (once; `.worktrees/` is git-ignored on `town`). Never switch the main checkout away from `town`.
-2. `tools/publish-preview.sh . .worktrees/main`. It replaces `next/` on `main` with the game files only (`index.html`, `style.css`, `manifest.webmanifest`, `sw.js`, `js/`, `assets/icons/`, `assets/fonts/`; no photos, tools or tests) and renames the copied manifest app to "Bella e Bongo (prova)". It does not commit.
-3. Commit in `.worktrees/main` (`chore: publish fairy town preview at /next/`) and push both branches, only when the owner asks.
-4. The preview has its own service worker (`next/sw.js`, scope `/unicorn/next/`) and its own cache `bella-next-N` (`VERSION` in `sw.js` on `town`; bump it when a cached file changes). Both sw delete only their own old caches (`bella-next-*` and `bella-v*`), because the live game and the preview share one origin, and so share `localStorage` (`bella.best`, `bella.muted`).
-5. The live `sw.js` on `main` has a guard at the top of its `fetch` handler that ignores `/next/` requests, and its `VERSION` was bumped to `bella-v4` so phones pick the guard up. Do not touch the live game otherwise.
-6. When `town` replaces the live game later, its `sw.js` `VERSION` and cache prefix go back to the `bella-v` series.
+1. **Preview** (`/next/`, automatic, owner's standing OK): when a change is done and its tests pass, run `tools/publish-preview.sh . .worktrees/main` (it replaces `next/` on `main` with the game files only and renames the copied manifest app to "Bella e Bongo (prova)"), commit in `.worktrees/main` and push `town` and `main`. `.worktrees/main` is a `git worktree` of `main` (create it once with `git worktree add .worktrees/main main`; `.worktrees/` is git-ignored). Never switch the main checkout away from `town`.
+2. **Live release** (only on the owner's explicit go): in `.worktrees/main`, `git merge --no-ff town` (the root files become `town`'s), republish `next/` with the script, run the full tests, commit and push. The release on 2026-12-06 was the merge `42bbd0a`.
+
+One `sw.js` serves both: it reads `self.registration.scope` and uses the cache `bella-v<VERSION>` at the root and `bella-next-<VERSION>` in `next/`. Each worker deletes only its own old caches and matches only in its own cache, and the root worker ignores `/next/` requests. Bump `VERSION` (a number) whenever a cached file changes. The live game and the preview share one origin, so they share `localStorage` (`bella.best`, `bella.stars`, `bella.cakes`, `bella.paintings`, `bella.muted`). The test `live game and preview stay separate` builds this site in a temp folder and checks the upgrade from the old `bella-v4` cache.
 
 ## Asset tools
 

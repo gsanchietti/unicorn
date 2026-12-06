@@ -1,6 +1,8 @@
 # Fairy town: where the work stands
 
-Updated 2026-12-06.
+Updated 2026-12-06 (live release).
+
+**LIVE since 2026-12-06:** the fairy town replaced the old game at https://gsanchietti.github.io/unicorn/ (release merge `42bbd0a` on `main`, cache `bella-v12`). The preview at `/next/` stays the place to try new work.
 
 ## Done (branch `town`, preview at https://gsanchietti.github.io/unicorn/next/)
 
@@ -16,7 +18,9 @@ Updated 2026-12-06.
 | 6. The house: hide and seek | `plans/2026-11-25-fairy-town-step6-house.md` | Published |
 | Pagi and the bee on the street | (spec gap fix) | Published |
 | 7. Painting the wall | `plans/2026-12-01-fairy-town-step7-painting.md` | Published |
-| Owner tweaks: street jump, house sign, shuffled furniture + quicker hiding, full-screen button | `plans/2026-12-06-owner-tweaks.md` | Published (`bella-next-11`, main `d4ba984`) |
+| Owner tweaks: street jump, house sign, shuffled furniture + quicker hiding, full-screen button | `plans/2026-12-06-owner-tweaks.md` | Live |
+| Pond bubbles only on tap; several random songs per place + an original street anthem | (owner requests 2026-12-06) | Live |
+| Bakery 2: recipe, oven, stacked tiers | `plans/2026-12-06-bakery-recipe.md` | Planned, waiting for the owner's go |
 
 `cd tests && npm test` passed 140 of 140 at step 5. The full suite takes over 10 minutes. The live game (`/`, `bella-v4`) is unchanged.
 
@@ -33,10 +37,8 @@ Plan `plans/2026-11-25-fairy-town-step6-house.md`, ledger `progress/2026-11-25-f
    - the lizard looks frog-like, and Bongo is slightly soft in the bakery;
    - the stars have 5 points, but the mural's stars have 6.
 2. **Idea kept for later, not planned:** the pop-up book street (spec "Ideas for later", preview `tools/popup-preview.html`).
-3. **Then, when the owner says so, `town` replaces the live game.**
-   - First the final whole-branch review (deferred from step 1).
-   - The `sw.js` `VERSION` and cache prefix go back to the `bella-v` series.
-   - `next/` is removed.
+3. **Bakery 2** (recipe, oven, tiers): the plan is ready; start on the owner's go.
+4. **Next live release:** on the owner's explicit go, merge `town` into `main` (see AGENTS.md "Release and preview flow").
 
 ## Execution notes
 
