@@ -349,9 +349,9 @@ test('bakery kitchen sheet', () => open(390, 844, async (page) => {
     B.INGREDIENTS.forEach((k, i) => { const s = B.ingredient(k); g.drawImage(s.c, 30 + i * 190, 20, s.w * 3, s.h * 3); });
     B.INGREDIENTS.forEach((k, i) => { const s = B.ingredient(k); g.drawImage(s.c, 1010 + i * 62, 30, s.w, s.h); });
     B.INGREDIENTS.forEach((k, i) => { const ic = B.icon('shelf:' + k); g.drawImage(ic.c, 1010 + i * 96, 100, 90, 90); });
-    for (let d = 0; d <= 6; d++) { const s = B.recipeCard(d); g.drawImage(s.c, 30 + (d % 3) * 490, 210 + Math.floor(d / 3) * 130, s.w * 1.8, s.h * 1.8); }
+    for (let d = 0; d <= 6; d++) { const s = B.recipeCard(d); g.drawImage(s.c, 30 + (d % 3) * 490, 205 + Math.floor(d / 3) * 136, s.w * 1.8, s.h * 1.8); }
     const small = B.recipeCard(3);
-    g.drawImage(small.c, 520, 480, 229, 229 * small.h / small.w);     // as on a phone
+    g.drawImage(small.c, 520, 500, 229, 229 * small.h / small.w);     // as on a phone
     const sp = B.spoon();
     for (let f = 0; f <= 6; f++) { const s = B.bowl(f); g.drawImage(s.c, 20 + f * 205, 620, s.w * 1.6, s.h * 1.6); }
     g.save(); g.translate(20 + 6 * 205 + 150, 620 + 110); g.rotate(0.35); g.drawImage(sp.c, -sp.w * 0.8, -sp.h * 1.6, sp.w * 1.6, sp.h * 1.6); g.restore();

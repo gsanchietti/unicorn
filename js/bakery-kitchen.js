@@ -33,8 +33,12 @@
  *                                Kitchen.startedPour() -> bool
  *   Kitchen.pourDone() -> bool   every pan filled (T.pour each, then 0.25 s)
  *   Kitchen.update(dt, mode)     flights, wiggles, the card's slide, the pouring
- *   Kitchen.layout(L)            L = {W, H, M, DPR, u, ctY, cakeX, ovenX, win, reduced}
- *                                (the scene's layout, in CSS px; win = the window rect)
+ *   Kitchen.layout(L)            L = {W, H, M, DPR, u, ctY, cakeX, ovenX, win, reduced,
+ *                                bubble, stars, buttons} (the scene's layout, in CSS
+ *                                px; win = the window rect; bubble, stars, buttons =
+ *                                {x, y, w, h} of the wish bubble with the friend
+ *                                sitting, of the star row's 10 slots and of the
+ *                                top-right buttons: the card keeps clear of them)
  *   Kitchen.draw(g, mode, mt)    the kitchen on the counter (mt: seconds in the mode):
  *                                tiers: the empty bowl; recipe: the bowl, the shelf
  *                                buttons and flying ingredients; stir: the bowl, the
@@ -73,7 +77,7 @@
   var T = { fly: 0.45, pour: 0.6, carry: 1, rise: 0.3 };
   var SOUND = { flour: 'pour', sugar: 'pour', egg: 'crack', milk: 'pour', butter: 'plop' };
 
-  var L = { W: 1, H: 1, M: 1, DPR: 1, u: 1, ctY: 0, cakeX: 0, ovenX: 0, win: { x: 0, y: 0, w: 1, h: 1 }, reduced: false };
+  var L = { W: 1, H: 1, M: 1, DPR: 1, u: 1, ctY: 0, cakeX: 0, ovenX: 0, win: { x: 0, y: 0, w: 1, h: 1 }, reduced: false, bubble: null, stars: null, buttons: null };
   var K = { tiers: 1, done: 0, landed: 0, stir: 0, spin: 0, spoonA: -Math.PI / 2, flyers: [], wig: {}, pulse: 9, pour: -1, poured: 0, card: 0, clock: 0, rise: 0, pops: [] };
   var lay = { shelf: [], card: null, pans: [] };
   var glow = null;
@@ -155,29 +159,27 @@
       return { id: 'shelf:' + kind, kind: kind, x: L.W / 2 - row / 2 + 2.3 * r * (i + 0.5), y: (A + B) / 2, r: r };
     });
     // The card hangs across the top of the window, above the saved cakes (they stand
-    // in the lower half of the glass). It stays clear of the friend's wish bubble (the
-    // scene's bubblePos(), with the friend sitting: the card moves left, at most a
-    // quarter of the window, then shrinks), of the star row (top left: the scene's 10
-    // slots) and of #fullscreen, #home and #mute (the top right 216 x 84 px): it
+    // in the lower half of the glass). Its neighbours come from the scene: L.bubble
+    // (the friend's wish bubble), L.stars (the star row) and L.buttons (#fullscreen,
+    // #home, #mute). It never crosses the bubble: it moves left, at most a quarter of
+    // the window, then shrinks. Where it stands under the star row or the buttons it
     // shrinks to fit below them, down to 0.09 u tall, and only then moves down.
     var card = Bakery.recipeCard(0), ar = card.h / card.w, cw = Math.min(L.win.w * 1.15, card.w), ch = cw * ar;
-    var bottom = L.win.y + L.win.h * 0.42, x0 = L.win.x + L.win.w / 2 - cw / 2, cap = Infinity, safe = 4;
-    var stoolX = L.W - Math.max(0.14 * L.W, 0.14 * u), by = L.ctY - 0.4 * u, bx = stoolX - 0.12 * u;
-    if (by - 0.28 * u < 90) bx = Math.min(bx, L.W - 170 - 0.14 * u);
-    var bk = Math.max(0.5, Math.min(1, (by - 6) / (0.28 * u)));
-    if (bottom > by - 0.28 * u * bk && bottom - ch < by) cap = bx - 0.14 * u * bk - 0.015 * u;
-    if (x0 + cw > cap) {
-      x0 = Math.max(8, L.win.x - 0.25 * L.win.w, cap - cw);
-      cw = Math.min(cw, cap - x0); ch = cw * ar;
+    var bottom = L.win.y + L.win.h * 0.42, x0 = L.win.x + L.win.w / 2 - cw / 2;
+    var right = Infinity;          // the card's right edge may not pass this x
+    if (L.bubble && bottom > L.bubble.y && bottom - ch < L.bubble.y + L.bubble.h) right = L.bubble.x - 0.015 * u;
+    if (x0 + cw > right) {
+      x0 = Math.max(8, L.win.x - 0.25 * L.win.w, right - cw);
+      cw = Math.min(cw, right - x0); ch = cw * ar;
     }
-    var step = Math.min(Math.max(10, Math.min(17, L.M * 0.03)) * 2.5, Math.max(100, L.W - 182) / 10);
-    if (x0 + cw > L.W - 216) safe = 84;
-    if (x0 < 12 + 10 * step + 6) safe = Math.max(safe, 14 + step * 0.8 + 4);
-    if (bottom - ch < safe) {
-      var ch2 = Math.max(u * 0.09, bottom - safe), cw2 = ch2 / ar;
-      if (cw2 < cw) { x0 += (cw - cw2) * (cap < Infinity ? 1 : 0.5); cw = cw2; ch = ch2; }
+    var minTop = 4;                // the card's top edge may not rise above this y
+    if (L.buttons && x0 + cw > L.buttons.x) minTop = L.buttons.y + L.buttons.h;
+    if (L.stars && x0 < L.stars.x + L.stars.w + 6) minTop = Math.max(minTop, L.stars.y + L.stars.h + 4);
+    if (bottom - ch < minTop) {
+      var ch2 = Math.max(u * 0.09, bottom - minTop), cw2 = ch2 / ar;
+      if (cw2 < cw) { x0 += (cw - cw2) * (right < Infinity ? 1 : 0.5); cw = cw2; ch = ch2; }
     }
-    lay.card = { x: x0, y: Math.max(safe, bottom - ch), w: cw, h: ch };
+    lay.card = { x: x0, y: Math.max(minTop, bottom - ch), w: cw, h: ch };
     var gr = Math.round(r * 1.5);
     glow = Art.makeCanvas(2 * gr * L.DPR, 2 * gr * L.DPR);
     var g = glow.getContext('2d');

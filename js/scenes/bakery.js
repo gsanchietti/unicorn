@@ -329,9 +329,10 @@
     return stackBoxes(tiers.map(function (tr) { return tr.base; }), cake.x, plateY() - cake.lift, cake.scale);
   }
   function cakeScreen() { return tiers.length ? unionBox(tierBoxes()) : null; }
-  function friendBottom() { return L.ctY + lerp(L.u * 0.08, -L.u * 0.1, fr.sit); }
-  function bubblePos() {
-    var bs = Bakery.sprite('wishBubble'), top = friendBottom() - L.friendH;
+  function friendBottom(sit) { return L.ctY + lerp(L.u * 0.08, -L.u * 0.1, sit === undefined ? fr.sit : sit); }
+  // sit: the friend's sit (0..1) to place it for; none: as the friend sits now
+  function bubblePos(sit) {
+    var bs = Bakery.sprite('wishBubble'), top = friendBottom(sit) - L.friendH;
     var x = L.stoolX - L.u * 0.12, y = top + L.u * 0.04;
     if (y - bs.h < 90) x = Math.min(x, W - 170 - bs.w / 2);
     var k = clamp((y - 6) / bs.h, 0.5, 1);
@@ -1169,7 +1170,15 @@
     S.slotFull = Art.starSprite(S.slotR, DPR, { glow: false });
     S.slotEmpty = Art.starSprite(S.slotR, DPR, { empty: true, glow: false });
     layoutButtons();
-    Kitchen.layout({ W: W, H: H, M: M, DPR: DPR, u: u, ctY: L.ctY, cakeX: L.cakeX, ovenX: L.ovenX, win: L.win, reduced: reduced });
+    // the recipe card's neighbours: the wish bubble (the friend sitting), the star
+    // row's 10 slots, and #fullscreen, #home and #mute at the top right (style.css)
+    var wb = bubblePos(1);
+    Kitchen.layout({
+      W: W, H: H, M: M, DPR: DPR, u: u, ctY: L.ctY, cakeX: L.cakeX, ovenX: L.ovenX, win: L.win, reduced: reduced,
+      bubble: { x: wb.x - wb.w / 2, y: wb.y - wb.h, w: wb.w, h: wb.h },
+      stars: { x: 12, y: 14, w: 10 * S.slotStep, h: 2 * S.slotR },
+      buttons: { x: W - 216, y: 0, w: 216, h: 84 }
+    });
     bo.x = bo.x ? bo.x * W / oldW : L.bongoX;
     if (st.mode !== 'serve' && st.mode !== 'eat') cake.x = L.cakeX;
     if (st.mode === 'eat') cake.x = L.serveX;

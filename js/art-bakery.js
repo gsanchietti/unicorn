@@ -68,9 +68,9 @@
  *                               Bakery.INGREDIENTS, in recipe-card order. The card and the
  *                               'shelf:*' button faces are drawn from these sprites.
  *   Bakery.recipeCard(done) -> {c, w, h}
- *                               the picture recipe, 0.62 u x 0.15 u: a wood-framed paper
+ *                               the picture recipe, 0.62 u x 0.17 u: a wood-framed paper
  *                               held by two pins, 5 slots in a row (flour, sugar, two
- *                               eggs, milk, butter) and at the foot of each picture a
+ *                               eggs, milk, butter) and under each picture, in clear paper, a
  *                               star; the first `done` (0..6) stars are filled (one per
  *                               step: the egg slot has two). All 7 are cached. Kitchen
  *                               scales it and hangs it across the top of the window.
@@ -471,9 +471,12 @@
   }
   // A round, friendly oven: a warm-orange dome on little feet, a round door with
   // a window (centered 0.38 h above the bottom), two knobs and a short chimney.
+  // Its measures, shared with ovenCake(): the sprite's size in u, the door's center
+  // (from the top, of h) and radius (of w), the glass's radius (of the door's).
+  var OVEN = { w: 0.3, h: 0.34, doorY: 0.62, doorR: 0.27, glass: 0.7 };
   function oven() {
-    var s = paint(0.3 * u, 0.34 * u), w = s.w, h = s.h;
-    var cx = w / 2, dy = h * 0.62, dr = w * 0.27;
+    var s = paint(OVEN.w * u, OVEN.h * u), w = s.w, h = s.h;
+    var cx = w / 2, dy = h * OVEN.doorY, dr = w * OVEN.doorR;
     // chimney
     piece(s, function (g) { rrect(g, cx - w * 0.09, h * 0.02, w * 0.18, h * 0.14, w * 0.03); }, '#c98a6a', C.ovenDeep, {});
     piece(s, function (g) { rrect(g, cx - w * 0.13, h * 0.012, w * 0.26, h * 0.055, w * 0.03); }, C.ovenDark, null, { ink: 0.9 });
@@ -503,7 +506,7 @@
     });
     // the door: a dark ring, the warm window
     piece(s, function (g) { circle(g, cx, dy, dr); }, C.ovenDark, null, { ink: 1.1 });
-    piece(s, function (g) { circle(g, cx, dy, dr * 0.7); }, '#f7a94e', '#d9742c', {
+    piece(s, function (g) { circle(g, cx, dy, dr * OVEN.glass); }, '#f7a94e', '#d9742c', {
       ink: 0.9, grain: 0.5,
       inside: function (g) {
         spot(g, cx, dy + dr * 0.25, dr * 0.75, '255,232,150', 0.95);
@@ -887,8 +890,8 @@
   }
   // The recipe card: a little wood-framed paper held by two pins. 5 picture slots in
   // a row (the egg slot is wider and holds two eggs), each picture on a soft colored
-  // spot, and at the foot of each picture a star, filled as its step is done.
-  var CARD = [0.62, 0.15];
+  // spot, and under each picture, in clear paper, a star, filled as its step is done.
+  var CARD = [0.62, 0.17];
   var CARD_TINT = ['#dcf0f8', '#fde0e8', '#fdf2c0', '#dcf0f8', '#e2f4dc'];
   // the slots: [center x, width] of each, and the picture's size
   function cardSlots(w, h) {
@@ -898,7 +901,7 @@
   }
   // [x, y] of the picture(s) of each of the 6 steps, the pictures' size d
   function cardPics(w, h) {
-    var sl = cardSlots(w, h), d = h * 0.6, y = h * 0.45, e = d * 0.4;
+    var sl = cardSlots(w, h), d = h * 0.52, y = h * 0.37, e = d * 0.42;
     return { d: d, pts: [[sl[0][0], y], [sl[1][0], y], [sl[2][0] - e, y], [sl[2][0] + e, y], [sl[3][0], y], [sl[4][0], y]] };
   }
   function recipeCardBase() {
@@ -935,7 +938,7 @@
     var s = paint(base.w, base.h), g = s.g, h = base.h, P = cardPics(base.w, h);
     g.drawImage(base.c, 0, 0, base.w, base.h);
     P.pts.forEach(function (p, i) {
-      var x = p[0] + P.d * (i === 2 ? 0.05 : i === 3 ? 0.2 : 0.4), y = h * 0.74, R = h * 0.12;
+      var x = p[0], y = h * 0.765, R = h * 0.095;      // under its picture, in clear paper
       if (i < done) {
         Art.ink(g, lw(0.55) * 2);
         starPath(g, x, y, R * 1.2, 0.12); g.stroke();
@@ -1097,9 +1100,10 @@
     return { c: s.c, w: s.w, h: s.h };
   }
   // The oven's round window with the cake inside: p 0 batter in its tin, 1 risen
-  // and golden. Its center goes on the oven door's center (0.38 h above the oven's anchor).
+  // and golden. Its center goes on the oven door's center (0.38 h above the oven's anchor);
+  // its radius is the glass's (OVEN), a hair smaller.
   function ovenCake(p) {
-    var r = 0.3 * u * 0.27 * 0.7 * 0.95, s = paint(2 * r, 2 * r), g = s.g;
+    var r = OVEN.w * u * OVEN.doorR * OVEN.glass * 0.95, s = paint(2 * r, 2 * r), g = s.g;
     function mix(a, b) { return 'rgb(' + a.map(function (v, i) { return Math.round(v + (b[i] - v) * p); }).join(',') + ')'; }
     g.save();
     circle(g, r, r, r); g.clip();
