@@ -49,6 +49,7 @@ A gentle browser game for small children. Bella the unicorn and Bongo the teddy 
 - At 10, 25, 50 stars, and every 50 after that: confetti, a rainbow and "Bravissima!".
 - After a while (on the street, at the pond and in the star game) the sky turns to sunset and a cozy night with a smiling moon, then back to day. The music changes from a happy tune to a lullaby.
 - The round button at the top right turns the sound on and off. Sound starts after the first tap.
+- **In December it is Christmas.** In the house a Christmas tree with twinkling lights, a big star and presents stands next to a fireplace with a cozy fire, two stockings and a garland, and a wreath hangs around the window. On the street there are colored lights on the house, the bakery and the trees (they glow at night), wreaths on the doors and a little snowman on the town square. The rest of the year nothing of this shows.
 - The button with four corners (under the sound button on the start page, next to the house button elsewhere) puts the game back in full screen. It shows only when the browser can go full screen and the game isn't full screen already (not on iPhone: see below).
 - Every star also goes into the jar on the street, which keeps the total from all the games. Back on the street after a game, a big jar pops up in the middle of the screen and the new stars drop in one by one and pile up; then it flies back to the town square. Every 10 small stars melt into one big star at the bottom, so the jar never overflows.
 - The house button next to it goes back one step: from the star game, the bakery, the pond, the house or the painted wall to the street, from the street to the start page. Leaving full screen goes back to the start page.
@@ -132,10 +133,10 @@ The new look is developed on branch `town`. `tools/publish-preview.sh <town-work
 - `js/vendor/matter.min.js`: Matter.js 0.19.0, the physics engine of the star jar (see Third-party)
 - `js/physics.js`: the star jar's world, a springy wobble and a bubble bump
 - `js/art.js`: ink-and-pencil drawings in the style of the bedroom-wall mural (wall, grass and river, stars, clouds, moon, mud, rainbow, bubbles)
-- `js/art-town.js`: the street's drawings (houses, the sky gate, the bakery, the pond, the garden wall, trees, the star jar, the signs)
+- `js/art-town.js`: the street's drawings (houses, the sky gate, the bakery, the pond, the garden wall, trees, the star jar, the signs; in December also the lights, the wreaths and the snowman)
 - `js/art-bakery.js`: the bakery's drawings (the room, counter, oven, cake tiers, the recipe card, ingredients, bowl, pans, creams, toppings, buttons)
 - `js/art-pond.js`: the pond's drawings (the water, lily pads, reeds, the lizard's rock, the nursery cloud, soap bubbles)
-- `js/art-house.js`: the house's drawings (the room, and the eight hiding places: each a back and a front, with the friend between them)
+- `js/art-house.js`: the house's drawings (the room, and the eight hiding places: each a back and a front, with the friend between them; in December also the wreath, the Christmas tree and the fireplace)
 - `js/art-mural.js`: the painted wall's pictures (each part a path drawn in code, so a tap is tested against the paths and nothing is read back from the screen), the paint pots and buttons
 - `js/friends.js`: the bakery's friends (the husky, Pagi, the mouse and the lizard) and the pond's reversible octopus, who all play hide and seek in the house
 - `js/audio.js`: sounds and music made in code, plus voice cues

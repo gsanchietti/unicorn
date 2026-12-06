@@ -42,11 +42,14 @@ function launch() {
   });
 }
 
-// opts: {w, h, mobile, url, init}; init runs in the page before any game script
-// (page.evaluateOnNewDocument), e.g. to stub a browser API.
+// opts: {w, h, mobile, url, init, month}; init runs in the page before any game script
+// (page.evaluateOnNewDocument), e.g. to stub a browser API. month (0..11, default 5:
+// June) is the game's month, window.__bellaMonth: Core.xmas() is true only with 11,
+// so the tests don't change with the calendar.
 async function openGame(browser, opts) {
   const ctx = await browser.createBrowserContext();
   const page = await ctx.newPage();
+  await page.evaluateOnNewDocument((m) => { window.__bellaMonth = m; }, opts.month === undefined ? 5 : opts.month);
   if (opts.init) await page.evaluateOnNewDocument(opts.init);
   const errors = [];
   page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') errors.push('console.' + m.type() + ': ' + m.text()); });

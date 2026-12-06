@@ -13,8 +13,14 @@
  * helpers only blit cached canvases: no shadowBlur, no filters, no grain per
  * frame.
  *
- *   Town.build(M, DPR)          (re)builds every sprite for this size. The street
- *                               calls it from its resize().
+ *   Town.build(M, DPR, xmas)    (re)builds every sprite for this size. The street
+ *                               calls it from its resize(). xmas = true (December,
+ *                               Core.xmas()): the Christmas look is painted into the
+ *                               same sprites (see XMAS below): a wreath on the house's
+ *                               and the bakery's door, a string of colored lights
+ *                               along their roofs and over the trees (lit at night),
+ *                               a little snowman on the town square. Nothing more is
+ *                               drawn per frame.
  *   Town.KINDS                  ['square', 'gate', 'house', 'bakery', 'pond', 'tree',
  *                               'bush', 'flowers', 'clothesline', 'fox', 'pagi', 'wall']
  *                               ('pagi': Pagi the dog sitting, facing left, the
@@ -1058,6 +1064,103 @@
     }
   };
 
+  // --------------------------------------------------------------- Christmas
+  // In December (Town.build(..., true)) these paint over the finished piece, in
+  // its own design units, before the night look is made: the lights are lit at
+  // night like the windows, each in its own color.
+  var BULBS = ['#e0485a', '#f6dc6e', '#6fc0ea', '#8fd08a', '#f39a4f', '#c58ad6'];
+  function rgbOf(hex) { return parseInt(hex.substr(1, 2), 16) + ',' + parseInt(hex.substr(3, 2), 16) + ',' + parseInt(hex.substr(5, 2), 16); }
+  // A string of n round lights hanging under the curve pt(t), t0..t1; i0 shifts the colors.
+  function bulbs(T, pt, n, t0, t1, r, i0, drop) {
+    var g = T.g, i, ps = [];
+    drop = drop === undefined ? r * 1.2 : drop;
+    for (i = 0; i < n; i++) ps.push(pt(t0 + (t1 - t0) * (n === 1 ? 0.5 : i / (n - 1))));
+    line(g, function (g) {                                   // the string
+      g.moveTo(ps[0][0], ps[0][1]);
+      for (i = 1; i < n; i++) g.lineTo(ps[i][0], ps[i][1]);
+    }, ID * 0.7, 0.8);
+    ps.forEach(function (p, j) {
+      var c = BULBS[(j + (i0 || 0)) % BULBS.length], x = p[0], y = p[1] + drop;
+      dot(g, x, y, r, c);
+      dot(g, x - r * 0.3, y - r * 0.3, r * 0.34, 'rgba(255,255,255,0.7)');
+      Art.ink(g, ID * 0.7); g.beginPath(); g.arc(x, y, r, 0, TAU); g.stroke();
+      T.wins.push({ bulb: c, rgb: rgbOf(c), cx: x, cy: y, r: r, glow: 3.4 });
+    });
+  }
+  // A round wreath with berries and a red bow, centered at (x, y), radius R.
+  function wreath(T, x, y, R) {
+    var cs = [], i, a, n = 10, g = T.g;
+    for (i = 0; i < n; i++) { a = i / n * TAU; cs.push([x + Math.cos(a) * R, y + Math.sin(a) * R, R * 0.46]); }
+    piece(T, circlesP(cs), PAL.leaf, PAL.leafDeep, {
+      union: true, ink: ID,
+      over: function (g) {
+        line(g, function (g) {
+          for (i = 0; i < n; i += 2) { g.moveTo(cs[i][0] + Math.cos(3.6) * cs[i][2] * 0.6, cs[i][1] + Math.sin(3.6) * cs[i][2] * 0.6); g.arc(cs[i][0], cs[i][1], cs[i][2] * 0.6, 3.6, 5); }
+        }, ID * 0.6, 0.6);
+      }
+    });
+    [-2.2, -0.6, 0.5].forEach(function (b) { dot(g, x + Math.cos(b) * R, y + Math.sin(b) * R, R * 0.17, '#fff3d6'); });
+    // the bow at the bottom: two round loops and a knot
+    [-1, 1].forEach(function (d) {
+      piece(T, ellP(x + d * R * 0.42, y + R * 1.02, R * 0.4, R * 0.27, d * 0.5), PAL.roof, C.roofDeep, { ink: ID * 0.9, edge: 0 });
+    });
+    piece(T, ellP(x, y + R * 0.98, R * 0.2, R * 0.2), PAL.roof, C.roofDeep, { ink: ID * 0.9, edge: 0 });
+  }
+  var XMAS = {
+    house: function (T) {
+      bulbs(T, quadPt([13.5, 68], [29.5, 53.5], [42, 32.5]), 7, 0.06, 0.86, 1.25, 0);
+      bulbs(T, quadPt([70.5, 68], [54.5, 53.5], [42, 32.5]), 7, 0.06, 0.86, 1.25, 3);
+      wreath(T, 42, 85, 3.3);
+    },
+    bakery: function (T) {
+      var hem = [8, 24.5, 41, 57, 73.5, 90], k;
+      for (k = 0; k < hem.length - 1; k++) {
+        bulbs(T, quadPt([hem[k], 63.5], [(hem[k] + hem[k + 1]) / 2, 73.5], [hem[k + 1], 63.5]), 3, 0.22, 0.78, 1.3, k * 2, 1.9);
+      }
+      wreath(T, 49, 119.6, 3);
+    },
+    tree: function (T) {
+      bulbs(T, quadPt([13, 31], [32, 42], [53, 29]), 6, 0.06, 0.94, 1.5, 0, 0);
+      bulbs(T, quadPt([19, 16], [33, 25], [49, 16.5]), 5, 0.06, 0.94, 1.5, 2, 0);
+      bulbs(T, quadPt([46, 52], [52, 56], [60, 52.5]), 3, 0.1, 0.9, 1.3, 4, 0);
+    },
+    // a little smiling snowman on the square, left of the jar (the fox stands on the right), on a patch of snow
+    square: function (T) {
+      var g = T.g, x = 28.5, snow = '#fffdf8', deep = '#9fc3dc';
+      piece(T, ellP(x, 59.4, 10.5, 1.9), snow, deep, { ink: ID, grain: 0.4, edge: 0 });
+      tube(g, function (g) {                                 // twig arms
+        g.moveTo(x - 4, 44.5); g.lineTo(x - 9.4, 40.6); g.moveTo(x - 8, 41.6); g.lineTo(x - 9, 43.4);
+        g.moveTo(x + 4, 44.5); g.lineTo(x + 9.4, 40.6); g.moveTo(x + 8, 41.6); g.lineTo(x + 9, 43.4);
+      }, C.wood, 0.9, ID * 0.7);
+      [[53, 6.4], [44.2, 4.9], [37.2, 3.8]].forEach(function (b) {
+        piece(T, ellP(x, b[0], b[1], b[1] * 0.96), snow, deep, {
+          grain: 0.45, edge: 0,
+          inside: function (g) { shade(g, x + b[1] * 0.5, b[0] + b[1] * 0.5, b[1] * 1.1, '159,195,220', 0.5); }
+        });
+      });
+      dot(g, x, 43.4, 0.62, PAL.ink); dot(g, x, 46.2, 0.62, PAL.ink);          // buttons
+      dot(g, x, 51.6, 0.62, PAL.ink);
+      // the scarf
+      piece(T, rrectP(x + 1.4, 40, 2.7, 6.6, 1.2), PAL.roof, C.roofDeep, { ink: ID, edge: 0 });
+      piece(T, rrectP(x - 4.5, 39.3, 9, 2.7, 1.3), PAL.roof, C.roofDeep, {
+        ink: ID, edge: 0,
+        over: function (g) { dotsAlong(g, function (t) { return [x - 3.4 + 6.8 * t, 40.65]; }, 5, 0.36); }
+      });
+      // the face: coal eyes, a round carrot nose, a smile, rosy cheeks
+      dot(g, x - 2.5, 38.4, 0.75, 'rgba(234,132,147,0.6)'); dot(g, x + 2.5, 38.4, 0.75, 'rgba(234,132,147,0.6)');
+      dot(g, x - 1.4, 36.6, 0.56, PAL.ink); dot(g, x + 1.4, 36.6, 0.56, PAL.ink);
+      line(g, function (g) { g.arc(x, 37.4, 1.9, 0.2 * Math.PI, 0.8 * Math.PI); }, ID * 0.8);
+      piece(T, ellP(x + 0.5, 37.6, 1.25, 0.72), PAL.orange, C.foxDeep, { ink: ID * 0.7, edge: 0, grain: 0.3 });
+      // the woolly hat with its pom-pom
+      piece(T, function (g) { g.beginPath(); g.arc(x, 35.2, 3.7, Math.PI * 1.02, -0.02 * Math.PI); g.closePath(); }, PAL.plum, '#5e2a63', {
+        ink: ID, edge: 0,
+        over: function (g) { dotsAlong(g, function (t) { return [x - 2 + 4 * t, 33.4 - 1.1 * Math.sin(t * Math.PI)]; }, 4, 0.34); }
+      });
+      piece(T, rrectP(x - 4.3, 34, 8.6, 2, 1), '#fff3e0', '#c9a37a', { ink: ID, edge: 0, grain: 0.4 });
+      piece(T, ellP(x, 31, 1.35, 1.35), '#fff3e0', '#c9a37a', { ink: ID, edge: 0, grain: 0.4 });
+    }
+  };
+
   // The night look: the day sprite under a blue wash, then the windows lit,
   // each with a soft warm glow painted in (never per frame).
   function nightOf(T) {
@@ -1071,12 +1174,18 @@
     g.globalCompositeOperation = 'source-over';
     g.scale(T.k, T.k);
     T.wins.forEach(function (v) {
-      var R = v.r * v.glow, gr = g.createRadialGradient(v.cx, v.cy, v.r * 0.5, v.cx, v.cy, R);
-      gr.addColorStop(0, 'rgba(255,226,122,0.55)'); gr.addColorStop(0.5, 'rgba(255,226,122,0.2)'); gr.addColorStop(1, 'rgba(255,226,122,0)');
+      var R = v.r * v.glow, gr = g.createRadialGradient(v.cx, v.cy, v.r * 0.5, v.cx, v.cy, R), c = v.rgb || '255,226,122';
+      gr.addColorStop(0, 'rgba(' + c + ',0.55)'); gr.addColorStop(0.5, 'rgba(' + c + ',0.2)'); gr.addColorStop(1, 'rgba(' + c + ',0)');
       g.fillStyle = gr; g.fillRect(v.cx - R, v.cy - R, R * 2, R * 2);
     });
     T.wins.forEach(function (v) {
       if (v.star) { stamp(g, Art.starSprite(v.star[2] * K, DPR, { glow: false }), v.star[0], v.star[1], v.star[3]); return; }
+      if (v.bulb) {                       // a Christmas light: its own color, a bright heart
+        dot(g, v.cx, v.cy, v.r, v.bulb);
+        dot(g, v.cx, v.cy, v.r * 0.5, 'rgba(255,255,255,0.75)');
+        Art.ink(g, ID * 0.7); g.beginPath(); g.arc(v.cx, v.cy, v.r, 0, TAU); g.stroke();
+        return;
+      }
       var gr = g.createRadialGradient(v.cx, v.cy, 0, v.cx, v.cy, v.r * 1.3);
       gr.addColorStop(0, '#fff7c2'); gr.addColorStop(1, '#ffd45e');
       v.path(g); g.fillStyle = gr; g.fill();
@@ -1086,10 +1195,11 @@
     return { c: n.c, w: T.w, h: T.h };
   }
 
-  function paintSprite(set, kind, seed) {
+  function paintSprite(set, kind, seed, xmas) {
     var sz = SIZE[kind], sc = SCALE[kind] || 1, w = Math.round(sz[0] * K), h = Math.round(sz[1] * K);
     var T = surface(w, h, K * sc, seed);
     set[kind](T, sz[0] / sc, sz[1] / sc);
+    if (xmas && set === DRAW && XMAS[kind]) XMAS[kind](T, sz[0] / sc, sz[1] / sc);
     return T;
   }
 
@@ -1140,13 +1250,13 @@
     return { c: T.c, w: w, h: h };
   }
 
-  function build(m, dpr) {
+  function build(m, dpr, xmas) {
     U = m; DPR = dpr; K = U / 100;
     LW = Math.max(1.6, U * 0.008);
     IW = LW / K; ID = Math.max(1.1, U * 0.005) / K;
     spr = {}; sprN = {}; life = {}; jarCache = {}; jarN = 0; signCache = {};
     KINDS.forEach(function (k, i) {
-      var T = paintSprite(DRAW, k, i + 1);
+      var T = paintSprite(DRAW, k, i + 1, !!xmas);
       spr[k] = { c: T.c, w: T.w, h: T.h };
       sprN[k] = nightOf(T);
     });

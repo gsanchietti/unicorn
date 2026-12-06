@@ -27,11 +27,16 @@
  *   Core.after(sec, fn)               timer for the current scene, cleared on scene change
  *   Core.frameMs() -> number          average render cost in ms over the last 120 frames
  *                                     (also window.__bella.frameMs, for the render test)
+ *   Core.xmas() -> bool               true only in December (the local month). The tests set
+ *                                     window.__bellaMonth (0..11) before the game scripts to
+ *                                     pick the month. Scenes read it in enter() / resize(),
+ *                                     never per frame.
  *
  * Scene shape:
  *   { home: 'scene'|null,    // #home is shown when set; a click goes there (one level back)
  *     clock: bool,           // whether the day/night cycle runs (Backdrop)
- *     music: 'street'|'bakery'|'pond'|'house'|'paint'|'stars'|null,   // on every switch the core calls Sound.setPlace(music)
+ *     music: 'street'|'bakery'|'pond'|'house'|'xmas'|'paint'|'stars'|null,   // on every switch the core calls Sound.setPlace(music);
+                            // it may be a getter (the house: 'xmas' in December)
  *     enter(args), exit(), update(dt), render(g),
  *     pointer(type, p),      // type 'down'|'move'|'up', p = {id, x, y, dx, dy}
  *     resize() }             // called before enter() when the size changed, and on resize
@@ -371,8 +376,14 @@
     requestAnimationFrame(frame);
   }
 
+  // Christmas shows only in December. window.__bellaMonth (0..11) is the tests' month.
+  function xmas() {
+    var m = window.__bellaMonth;
+    return (typeof m === 'number' ? m : new Date().getMonth()) === 11;
+  }
+
   var Core = {
-    register: register, go: go, start: start,
+    register: register, go: go, start: start, xmas: xmas,
     current: function () { return cur; },
     snd: snd, load: load, store: store, stars: stars, addStars: addStars,
     goFullscreen: goFullscreen, after: after, frameMs: frameMs

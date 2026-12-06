@@ -2296,6 +2296,49 @@ each('a long press does not jump', async ({ page }) => {
   assert.strictEqual(await ev(page, () => window.__bella.street.st.jumps), j0, 'no jump');
 });
 
+// Christmas: only in December (window.__bellaMonth is the tests' month). The house
+// gets the tree and the fireplace and asks for the 'xmas' music; hide and seek goes on.
+for (const s of SIZES) {
+  test('Christmas shows only in December [' + s.name + ']', async () => {
+    for (const month of [11, 5]) {
+      const dec = month === 11;
+      const g = await openGame(browser, { w: s.w, h: s.h, url: server.url, init: 'window.__bellaMonth = ' + month + ';' });
+      try {
+        const page = g.page;
+        assert.strictEqual(await ev(page, () => window.Core.xmas()), dec, 'Core.xmas() in month ' + month);
+        await playHouse(page);
+        assert.strictEqual(await ev(page, () => window.__bella.house.music()), dec ? 'xmas' : 'house');
+        const x = await ev(page, () => window.__bella.house.xmas());
+        if (!dec) assert.strictEqual(x, null, 'no Christmas in June');
+        else {
+          // the tree and the fireplace: on screen, below every hiding place, clear of the buttons
+          const spots = await spotsOf(page), b = x.box;
+          assert.ok(b.x >= 0 && b.x + b.w <= s.w && b.y + b.h <= s.h, 'decor on screen ' + JSON.stringify(b));
+          for (const sp of spots) assert.ok(b.y >= sp.y + sp.r - 1, 'decor below spot ' + sp.kind + ': ' + b.y + ' < ' + (sp.y + sp.r));
+          assert.ok(b.y > 100, 'decor clear of the top buttons');
+          assert.ok(x.lights >= 6 && x.fire.w > 10 && x.fire.h > 10, 'fire and lights ' + JSON.stringify(x));
+          assert.ok(x.fire.x >= b.x && x.fire.x + x.fire.w <= b.x + b.w && x.fire.y >= b.y, 'the fire is in the box');
+        }
+        // hide and seek still works: every place can be tapped, a friend is found, one star
+        await ev(page, () => { window.__bella.house.st.wait = 1e9; });
+        const stars0 = await starTotal(page);
+        const empty = (await spotsOf(page)).find((q) => !q.friend);
+        await page.mouse.click(empty.x, empty.y);
+        await waitFor(page, (id) => window.__bella.house.spots()[id].wig > 0, 2000, empty.id);
+        await findOne(page);
+        await findOne(page);
+        assert.strictEqual(await starTotal(page), stars0 + 2);
+        await frames(page, 30);               // the fire and the lights run
+        // back on the street (its December look) and home again: nothing breaks
+        await ev(page, () => window.__bella.goHome());
+        await waitFor(page, () => window.__bella.scene() === 'street');
+        await hold(page, 600);
+        assert.deepStrictEqual(g.errors, [], 'month ' + month);
+      } finally { await g.ctx.close(); }
+    }
+  });
+}
+
 test('the house sign is there', () => single(async ({ page }) => {
   await toStreet(page);
   const ps = await ev(page, () => window.__bella.street.places());

@@ -25,8 +25,9 @@ const frames = (page, n) => page.evaluate((n) => new Promise((done) => {
   (function tick() { if (++i >= n) done(); else requestAnimationFrame(tick); })();
 }), n);
 
-async function open(w, h, fn) {
-  const g = await openGame(browser, { w, h, url: server.url });
+// month: the game's month (default June; 11 = December, the Christmas look).
+async function open(w, h, fn, month) {
+  const g = await openGame(browser, { w, h, url: server.url, month });
   try { await fn(g.page); assert.deepStrictEqual(g.errors, []); }
   finally {
     // Let the service worker finish installing first: closing the context while it
@@ -504,6 +505,70 @@ test('house, phone landscape', () => open(844, 390, async (page) => {
   await hold(page, 1200);
   await shot(page, 'house-landscape');
 }));
+
+// December: the wreath, the tree and the fireplace; the fire and the lights run.
+test('house at Christmas, within the render budget', () => open(390, 844, async (page) => {
+  await playHouse(page);
+  await ev(page, () => { window.__bella.house.st.wait = 1e9; });
+  const sp = await ev(page, () => window.__bella.house.spots().find((q) => q.friend));
+  await ev(page, (id) => window.__bella.house.peek(id), sp.id);
+  await hold(page, 600);
+  await shot(page, 'house-xmas');
+  await frames(page, 125);
+  const seek = await ev(page, () => window.__bella.frameMs());
+  await findFriends(page);
+  await page.waitForFunction(() => window.__bella.house.st.mode === 'party', { timeout: 4000, polling: 30 });
+  await hold(page, 900);
+  await frames(page, 125);
+  const party = await ev(page, () => window.__bella.frameMs());
+  await shot(page, 'house-xmas-party');
+  console.log('house at Christmas render ms/frame @390x844 DPR2 (seek, party):', seek.toFixed(3), party.toFixed(3));
+  fs.writeFileSync(path.join(OUT, 'house-xmas-cost.json'), JSON.stringify({ seek, party }, null, 2) + '\n');
+  assert.ok(seek > 0 && party > 0, 'house at Christmas: frameMs() measured nothing');
+  assert.ok(seek < BUDGET_MS, 'house at Christmas render (seek) ' + seek.toFixed(2) + ' ms >= ' + BUDGET_MS + ' ms');
+  assert.ok(party < BUDGET_MS, 'house at Christmas render (party) ' + party.toFixed(2) + ' ms >= ' + BUDGET_MS + ' ms');
+}, 11));
+
+test('house at Christmas, phone landscape', () => open(844, 390, async (page) => {
+  await playHouse(page);
+  await ev(page, () => { window.__bella.house.st.wait = 1e9; });
+  await findFriends(page, 2);
+  await hold(page, 1200);
+  await shot(page, 'house-xmas-landscape');
+}, 11));
+
+// December on the street: the lights on the house and the tree, the wreath on the door.
+test('street at Christmas in day and night, within the render budget', () => open(390, 844, async (page) => {
+  await toStreet(page);
+  const at = (kind, off) => ev(page, (kind, off) => {
+    const b = window.__bella.street;
+    b.st.x = b.places().find((p) => p.kind === kind).x + off * b.worldW();
+  }, kind, off);
+  await ev(page, () => window.__bella.setTime('day'));
+  await at('house', -0.02);
+  await hold(page, 1500);                   // the camera settles
+  await shot(page, 'street-xmas');
+  await at('square', 0.035);                // the snowman, left of the jar
+  await hold(page, 1500);
+  await shot(page, 'street-xmas-square');
+  await at('bakery', 0.02);
+  await hold(page, 1500);
+  await shot(page, 'street-xmas-bakery');
+  await at('house', -0.02);
+  await hold(page, 1200);
+  await page.mouse.move(390 * 0.85, 844 * 0.5);
+  await page.mouse.down();
+  await frames(page, 125);
+  const cost = await ev(page, () => window.__bella.frameMs());
+  await page.mouse.up();
+  console.log('street at Christmas render ms/frame @390x844 DPR2 (walking):', cost.toFixed(3));
+  await at('house', -0.02);
+  await ev(page, () => window.__bella.setTime('night'));
+  await hold(page, 2500);
+  await shot(page, 'street-xmas-night');
+  assert.ok(cost > 0, 'street at Christmas: frameMs() measured nothing');
+  assert.ok(cost < BUDGET_MS, 'street at Christmas render ' + cost.toFixed(2) + ' ms >= ' + BUDGET_MS + ' ms');
+}, 11));
 
 // House sheet: every hiding place's back, front and both, then each of the five
 // friends behind it at hide and at peek (drawn as the scene draws them), on the
