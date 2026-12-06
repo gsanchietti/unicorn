@@ -22,7 +22,7 @@ A gentle browser game for small children. Bella the unicorn and Bongo the teddy 
   - **Tap a topping**, then **tap the cake** to put it there: strawberries, chocolate drops, sprinkles, flowers, stars, candles.
   - **Tap the friend, or the big round give button** when the cake is ready (even a plain one). Bongo serves it, the friend eats it and gives 3 stars, or 5 with the wished topping on the cake. Then the next friend comes in.
   - The last 6 cakes stand in the bakery window. The house button goes back to the street.
-- In the **bubble pond**, Bella flies over the river and soap bubbles leave her horn by themselves. **Hold** the screen: she flies up. **Let go**: she floats down. Each tap also blows one more bubble.
+- In the **bubble pond**, Bella flies over the river and she blows a soap bubble from her horn each time you **tap**. **Hold** the screen: she flies up. **Let go**: she floats down. If nothing is tapped for a while, a little hand hint shows where to tap.
   - Grumpy blue octopuses swim in and pop up out of the water. When a bubble touches one, it flips to its happy red side, giggles ("Preso!") and floats up to the nursery cloud at the top: 1 star each.
   - Nothing can be missed: an octopus that stays blue for 20 seconds flips by itself. Every 10 octopuses: confetti, "Bravissima!" and a rain of stars from the nursery.
   - Lily pads and reeds float by, and now and then the lizard sits on a rock. The house button goes back to the street.

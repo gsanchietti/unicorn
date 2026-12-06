@@ -20,8 +20,11 @@
  *             L.bottom (see Layout).
  *   world     scrolls left at max(0.2 W, 0.15 H) px/s; lily pads, reeds and now
  *             and then a rock (the lizard sits on half of them) pass on the water.
- *   bubbles   one leaves the horn tip every 0.8 s; each pointer down shoots one
- *             more if 0.25 s have passed since the last tap shot. They start at
+ *   bubbles   only on tap: each pointer down (any finger) shoots one from the horn
+ *             tip if 0.25 s have passed since the last tap shot; holding only makes
+ *             Bella rise. If no bubble was shot for 4 s while an octopus swims on
+ *             screen, Art.drawTapHint shows near Bella (st.hint) until a pointer
+ *             down. They start at
  *             0.45 W px/s to the right and slow down (drag 0.7 /s), rise 0.02..0.04
  *             H px/s and wobble. Each pops (a sparkle, 'pop') after 3.5 s, at the
  *             nursery's bottom or at the right edge. At most 24: a new one pops
@@ -72,6 +75,7 @@
  * Debug hook window.__bella.pond:
  *   st          {mode, caught, bubbles: [{x, y, r}], octos: [{x, y, r, side, flip,
  *               age, state: 'swim'|'caught'|'up'}], held, enters, party, hero,
+ *               hint (the tap hint shows), idle (s since the last shot or tap),
  *               spawnT (seconds to the next octopus; tests set it huge), ...}
  *   spawnOcto(x, y) -> octo   an octopus at (x, y), swimming, resting there; without
  *               x it swims in from the right edge, without y it rests on the water
@@ -101,7 +105,7 @@
 
   // ------------------------------------------------------------- constants
   var WATER = 0.78;                     // waterline, fraction of H
-  var BUBBLE_EVERY = 0.8, TAP_GAP = 0.25, BUBBLE_LIFE = 3.5, MAX_BUBBLES = 24;
+  var HINT_AFTER = 4, TAP_GAP = 0.25, BUBBLE_LIFE = 3.5, MAX_BUBBLES = 24;
   var BUBBLE_V = 0.45, BUBBLE_DRAG = 0.7;
   var OCTO_EVERY = 2.2, MAX_OCTOS = 6, GRUMPY = 20, FLIP_T = 0.5, HOLD_T = 0.15, UP_T = 1.6;
   var PARTY_T = 2, POP_GAP = 0.1, PRESO_GAP = 3, RESIDENTS = 6;
@@ -115,7 +119,7 @@
   var st = {
     mode: 'off', t: 0, mt: 0, caught: 0, bubbles: [], octos: [], held: false, hasHeld: false,
     enters: 0, party: 0, hero: { x: 0, y: 0, h: 100, vy: 0, rot: 0 }, from: null, toDur: 0.9,
-    scroll: 0, spawnT: 0, bubbleT: 0, lastShot: -9, jiggle: 0
+    scroll: 0, spawnT: 0, idle: 0, hint: false, lastShot: -9, jiggle: 0
   };
   var pose = { t: 0, run: 0, wave: 0, happy: 0, look: 0, glow: 0.5, face: undefined };
   var fx = { glow: 0, wave: 0, hap: 0 };
@@ -180,6 +184,7 @@
       x: p.x, y: p.y, by: p.y, r: L.bubR * 0.4, vx: BUBBLE_V * W, vy: rnd(0.02, 0.04) * H,
       ph: rnd(0, TAU), life: 0
     });
+    st.idle = 0; st.hint = false;
     snd('bubble');
   }
   function updateBubbles(dt) {
@@ -457,11 +462,11 @@
       var p = smooth(st.mt / st.toDur), to = heroTarget(), h = st.hero, f = st.from;
       h.x = lerp(f.x, to.x, p); h.y = lerp(f.y, to.y, p); h.h = lerp(f.h, to.h, p);
       h.rot *= 1 - Math.min(1, dt * 6);
-      if (st.mt >= st.toDur) { setMode('fly'); h.vy = 0; st.bubbleT = 0.05; st.spawnT = Math.min(st.spawnT, 0.6); }
+      if (st.mt >= st.toDur) { setMode('fly'); h.vy = 0; st.idle = 0; st.spawnT = Math.min(st.spawnT, 0.6); }
     } else if (st.mode === 'fly') {
       updateHero(dt);
-      st.bubbleT -= dt;
-      if (st.bubbleT <= 0) { st.bubbleT += BUBBLE_EVERY; addBubble(); }
+      st.idle += dt;
+      st.hint = st.idle >= HINT_AFTER && st.octos.some(function (o) { return o.state === 'swim'; });
       st.spawnT -= dt;
       if (st.spawnT <= 0) {
         st.spawnT = OCTO_EVERY * rnd(0.85, 1.15);
@@ -637,7 +642,7 @@
     for (var i = 0; i < st.octos.length; i++) if (st.octos[i].state !== 'swim') drawOcto(g, st.octos[i]);
     drawParts(g);
     drawStarRow(g);
-    if (st.mode === 'fly' && !st.hasHeld) {
+    if (st.mode === 'fly' && st.hint) {
       var h = st.hero;
       Art.drawTapHint(g, h.x + h.h * 0.9, h.y + h.h * 0.15, M * 0.09, st.t);
     }
@@ -649,7 +654,7 @@
   function pointer(type, p) {
     if (type === 'down') {
       pointers.set(p.id, true);
-      st.hasHeld = true;
+      st.hasHeld = true; st.idle = 0; st.hint = false;
       if (st.mode === 'fly' && st.t - st.lastShot >= TAP_GAP) { st.lastShot = st.t; addBubble(); }
     } else if (type === 'up') pointers.delete(p.id);
   }
@@ -720,7 +725,7 @@
     st.toDur = 0.9;
     st.caught = 0; st.party = 0; st.jiggle = 0; st.held = false; st.hasHeld = false;
     st.bubbles.length = 0; st.octos.length = 0;
-    st.spawnT = 0.6; st.bubbleT = 0.05; st.lastShot = -9; st.scroll = 0;
+    st.spawnT = 0.6; st.idle = 0; st.hint = false; st.lastShot = -9; st.scroll = 0;
     parts.length = 0; flying.length = 0; residents.length = 0;
     visit = 0; shown = 0;
     for (var i = 0; i < 10; i++) slotPop[i] = 9;

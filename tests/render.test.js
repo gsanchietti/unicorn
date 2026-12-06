@@ -340,7 +340,10 @@ const stopFill = (page) => ev(page, () => clearInterval(window.__fill));
 test('pond in day and night, within the render budget', () => open(390, 844, async (page) => {
   await playPond(page);
   await ev(page, () => window.__bella.setTime('day'));
-  await hold(page, 2500);                   // bubbles out, octopuses swimming in
+  await ev(page, () => { const p = window.__bella.pond; for (let i = 0; i < 4; i++) p.shoot(); });
+  await hold(page, 2500);                   // octopuses swimming in
+  await ev(page, () => { const p = window.__bella.pond; for (let i = 0; i < 4; i++) p.shoot(); });
+  await hold(page, 100);
   await shot(page, 'pond-day');
   await fillPond(page);
   await hold(page, 300);
@@ -369,7 +372,8 @@ test('pond: an octopus flips', () => open(390, 844, async (page) => {
 test('pond, phone landscape', () => open(844, 390, async (page) => {
   await playPond(page);
   await ev(page, () => window.__bella.setTime('day'));
-  await hold(page, 3000);
+  await ev(page, () => { const p = window.__bella.pond; for (let i = 0; i < 4; i++) p.shoot(); });
+  await hold(page, 2000);
   await shot(page, 'pond-landscape');
 }));
 

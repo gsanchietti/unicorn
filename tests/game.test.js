@@ -1026,11 +1026,28 @@ each('the pond opens from the street', async ({ page }) => {
   assert.ok(Math.abs(s.x - p.x) < 0.05 * s.ww, 'x ' + s.x + ' pond ' + p.x);
 });
 
-each('bubbles leave the horn by themselves', async ({ page }) => {
+each('no bubbles without a tap', async ({ page }) => {
   await playPond(page);
   await hold(page, 2000);
-  const n = (await pd(page)).bubbles.length;
-  assert.ok(n >= 2, n + ' bubbles');
+  assert.strictEqual((await pd(page)).bubbles.length, 0);
+});
+
+each('a tap blows one bubble', async ({ page }, s) => {
+  await playPond(page);
+  await hold(page, 300);
+  await page.mouse.click(s.w / 2, s.h / 2);
+  assert.strictEqual((await pd(page)).bubbles.length, 1);
+});
+
+each('the hint shows after 4 s without taps', async ({ page }, s) => {
+  await playPond(page);
+  await ev(page, () => { const p = window.__bella.pond; p.st.spawnT = 1e9; p.spawnOcto(); });
+  await hold(page, 1500);
+  assert.strictEqual(await ev(page, () => window.__bella.pond.st.hint), false);
+  await hold(page, 3500);
+  assert.strictEqual(await ev(page, () => window.__bella.pond.st.hint), true);
+  await page.mouse.click(s.w / 2, s.h / 2);
+  assert.strictEqual(await ev(page, () => window.__bella.pond.st.hint), false);
 });
 
 each('a bubble flips an octopus and gives a star', async ({ page }) => {
@@ -1073,15 +1090,32 @@ each('every 10 caught gives confetti and bravissima', async ({ page }) => {
   assert.ok((await pd(page)).party > 0, 'party');
 });
 
-each('holding all the time still catches octopuses', async ({ page }, s) => {
+each('tapping while flying catches octopuses', async ({ page }, s) => {
   await playPond(page);
+  await ev(page, () => { const p = window.__bella.pond; p.spawnOcto(innerWidth * 0.5); });
+  const t0 = Date.now();
+  while (Date.now() - t0 < 8000 && (await pd(page)).caught < 1) {
+    await page.mouse.click(s.w / 2, s.h / 2);
+    await hold(page, 300);
+  }
+  const r = await pd(page);
+  assert.ok(r.caught >= 1, 'caught ' + r.caught);
+});
+
+each('holding all the time stays safe and octopuses still flip by themselves', async ({ page }, s) => {
+  await playPond(page);
+  await quietPond(page);
+  await ev(page, () => { const o = window.__bella.pond.spawnOcto(); o.age = 19; });
+  const s0 = await starTotal(page);
   await page.mouse.move(s.w / 2, s.h / 2);
   await page.mouse.down();
-  await hold(page, 8000);
+  await hold(page, 3000);
   const r = await pd(page);
   await page.mouse.up();
   assert.strictEqual(r.held, true);
-  assert.ok(r.caught >= 1, 'caught ' + r.caught);
+  assert.ok(r.bubbles.length <= 1, 'only the first down shot');
+  assert.ok(r.octos.some((o) => o.side === 'red') || r.caught >= 1, 'flipped');
+  assert.strictEqual(await starTotal(page), s0 + 1);
 });
 
 test('rapid taps stay within budget', () => single(async ({ page }) => {
@@ -1126,6 +1160,7 @@ test('resize mid-game keeps everything on screen', () => single(async ({ page })
   await hold(page, 3000);                   // bubbles out, octopuses swimming
   for (const vp of [LANDSCAPE, PORTRAIT, LANDSCAPE]) {
     await page.setViewport(vp);
+    await ev(page, () => window.__bella.pond.shoot());
     await hold(page, 700);
     const r = await ev(page, () => {
       const p = window.__bella.pond, s = p.st, n = p.nursery();
