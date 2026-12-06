@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-  <meta name="theme-color" content="#d9c4f0">
+  <meta name="theme-color" content="#f7f1e6">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -28,6 +28,12 @@
     </svg>
   </button>
 
+  <button id="fullscreen" type="button" aria-label="Schermo intero">
+    <svg viewBox="0 0 48 48" aria-hidden="true">
+      <path d="M10 19v-6a3 3 0 0 1 3-3h6M29 10h6a3 3 0 0 1 3 3v6M38 29v6a3 3 0 0 1-3 3h-6M19 38h-6a3 3 0 0 1-3-3v-6" />
+    </svg>
+  </button>
+
   <button id="mute" type="button" aria-label="Audio" aria-pressed="false">
     <svg class="on" viewBox="0 0 48 48" aria-hidden="true">
       <path d="M10 19h7l9-8v26l-9-8h-7z" />
@@ -40,8 +46,25 @@
   </button>
 
   <script src="js/art.js"></script>
+  <script src="js/vendor/matter.min.js"></script>
+  <script src="js/physics.js"></script>
+  <script src="js/art-town.js"></script>
+  <script src="js/art-bakery.js"></script>
+  <script src="js/art-pond.js"></script>
+  <script src="js/art-house.js"></script>
+  <script src="js/art-mural.js"></script>
   <script src="js/characters.js"></script>
+  <script src="js/friends.js"></script>
   <script src="js/audio.js"></script>
-  <script src="js/game.js"></script>
+  <script src="js/core.js"></script>
+  <script src="js/backdrop.js"></script>
+  <script src="js/scenes/title.js"></script>
+  <script src="js/scenes/street.js"></script>
+  <script src="js/scenes/bakery.js"></script>
+  <script src="js/scenes/pond.js"></script>
+  <script src="js/scenes/house.js"></script>
+  <script src="js/scenes/paint.js"></script>
+  <script src="js/scenes/stars.js"></script>
+  <script>Core.start('title');</script>
 </body>
 </html>

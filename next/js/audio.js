@@ -195,29 +195,31 @@
   var LADDER_SEMI = function (i) { return PENT[((i % 5) + 5) % 5] + 12 * Math.floor(i / 5); };
 
   /** Schedule one eighth-note slot (0..63) of the loop; pass is the loop count. */
-  Synth.nightSlot = function (ctx, dest, t, slot, pass) {
+  function nightFn(S) { var EIGHTH = S.step, tr = S.tr, MELODY = S.m, MELODY_ALT_BAR3 = S.alt3, PADS = S.pads;
+   return function (ctx, dest, t, slot, pass) {
     var bar = Math.floor(slot / 8), step = slot % 8, alt = (pass % 2) === 1;
     var row = (alt && bar === 3) ? MELODY_ALT_BAR3 : MELODY[bar];
     var m = row[step];
     if (m >= 0) {
       // soften the off-beat notes a touch; on odd passes the first bar rings an octave up too
       var peak = (step % 4 === 0) ? 0.55 : 0.42;
-      bell(ctx, dest, t, semis(LADDER_SEMI(m)), peak, 1.0);
-      if (alt && bar === 0 && step === 0) bell(ctx, dest, t + EIGHTH, semis(LADDER_SEMI(m + 5)), 0.2, 0.7);
+      bell(ctx, dest, t, semis(LADDER_SEMI(m) + tr), peak, 1.0);
+      if (alt && bar === 0 && step === 0) bell(ctx, dest, t + EIGHTH, semis(LADDER_SEMI(m + 5) + tr), 0.2, 0.7);
     }
     if (step === 0) {
       // soft pad (two detuned triangles per note, slow swell) + a round bass note
       var barLen = EIGHTH * 8, p = PADS[bar];
       for (var i = 0; i < p.length; i++) {
-        var f = semis(p[i] + 12);
+        var f = semis(p[i] + 12 + tr);
         tone(ctx, dest, t, { type: 'triangle', f: f, peak: 0.10, attack: barLen * 0.35, dur: barLen * 1.05, lp: 900 });
       }
-      tone(ctx, dest, t, { f: semis(p[0] - 0), peak: 0.35, attack: 0.03, dur: barLen * 0.9 });
+      tone(ctx, dest, t, { f: semis(p[0] + tr), peak: 0.35, attack: 0.03, dur: barLen * 0.9 });
     }
     if (step === 4) {
-      tone(ctx, dest, t, { f: semis(PADS[bar][0] + 7), peak: 0.16, attack: 0.03, dur: EIGHTH * 3.5 });
+      tone(ctx, dest, t, { f: semis(PADS[bar][0] + 7 + tr), peak: 0.16, attack: 0.03, dur: EIGHTH * 3.5 });
     }
-  };
+   };
+  }
 
 
   // ---- DAY song: 16-bar bouncy loop, 124 bpm, C major (pentatonic lead, C-F-G bass).
@@ -252,24 +254,26 @@
   }
 
   /** One eighth-note slot (0..127) of the 16-bar day loop. */
-  Synth.daySlot = function (ctx, dest, t, slot, pass) {
+  function dayFn(S) { var DEIGHTH = S.step, tr = S.tr, M = S.m, R = S.r.map(function (x) { return x + tr; });
+   return function (ctx, dest, t, slot, pass) {
     var bar = Math.floor(slot / 8), step = slot % 8, alt = (pass % 2) === 1;
-    var m = DAY_MELODY[bar][step];
+    var m = M[bar][step];
     if (m >= 0) {
       var pk = (step % 4 === 0) ? 0.5 : 0.4;
-      marimba(ctx, dest, t, semis(LADDER_SEMI(m)), pk);
-      if (alt && bar < 8) marimba(ctx, dest, t, semis(LADDER_SEMI(m + 2)), 0.16);   // harmony on odd passes
+      marimba(ctx, dest, t, semis(tr + LADDER_SEMI(m)), pk);
+      if (alt && bar < 8) marimba(ctx, dest, t, semis(tr + LADDER_SEMI(m + 2)), 0.16);   // harmony on odd passes
     }
     if (alt && bar === 15 && step >= 4 && step % 2 === 0)                             // little rising fill
-      marimba(ctx, dest, t, semis(LADDER_SEMI(5 + ((step - 4) * 1.25 | 0))), 0.3);
+      marimba(ctx, dest, t, semis(tr + LADDER_SEMI(5 + ((step - 4) * 1.25 | 0))), 0.3);
     if (step === 0 || step === 4) {
-      var root = DAY_ROOT[bar] + (step === 4 ? 7 : 0);
+      var root = R[bar] + (step === 4 ? 7 : 0);
       tone(ctx, dest, t, { f: semis(root), peak: 0.5, attack: 0.008, dur: DEIGHTH * 3.2 });
       tone(ctx, dest, t, { type: 'triangle', f: semis(root + 12), peak: 0.1, attack: 0.008, dur: DEIGHTH * 1.5, lp: 900 });
       if (!(alt && bar >= 8 && bar < 12)) kick(ctx, dest, t, 0.32);
     }
     tick(ctx, dest, t, step % 2 === 1 ? 0.07 : 0.035);
-  };
+   };
+  }
 
   // ---- STREET song: 16-bar walking loop, 104 bpm, C major. Same marimba family as the
   // day song, but calmer: oom-pah bass, soft off-beat chords, a woodblock tick on 1 and 3.
@@ -285,25 +289,27 @@
   var STREET_CHORD = [2, 3, 3, 2,  2, 3, 3, 2,  1, 3, 3, 2,  2, 3, 3, 2];
 
   /** One eighth-note slot (0..127) of the 16-bar street loop. */
-  Synth.streetSlot = function (ctx, dest, t, slot, pass) {
+  function streetFn(S) { var SEIGHTH = S.step, tr = S.tr, M = S.m, R = S.r.map(function (x) { return x + tr; }), C = S.c;
+   return function (ctx, dest, t, slot, pass) {
     var bar = Math.floor(slot / 8), step = slot % 8, alt = (pass % 2) === 1;
-    var m = STREET_MELODY[bar][step];
+    var m = M[bar][step];
     if (m >= 0) {
-      marimba(ctx, dest, t, semis(LADDER_SEMI(m)), (step % 4 === 0) ? 0.46 : 0.36);
-      if (alt && bar >= 8 && bar < 12) marimba(ctx, dest, t, semis(LADDER_SEMI(m + 2)), 0.14);
+      marimba(ctx, dest, t, semis(tr + LADDER_SEMI(m)), (step % 4 === 0) ? 0.46 : 0.36);
+      if (alt && bar >= 8 && bar < 12) marimba(ctx, dest, t, semis(tr + LADDER_SEMI(m + 2)), 0.14);
     }
     if (step === 0 || step === 4) {
-      var root = STREET_ROOT[bar] + (step === 4 ? 7 : 0);
+      var root = R[bar] + (step === 4 ? 7 : 0);
       tone(ctx, dest, t, { f: semis(root), peak: 0.42, attack: 0.008, dur: SEIGHTH * 3.2 });
       tone(ctx, dest, t, { type: 'triangle', f: semis(root + 12), peak: 0.08, attack: 0.008, dur: SEIGHTH * 1.5, lp: 900 });
       tone(ctx, dest, t, { f: 900, f2: 600, glide: 0.04, peak: 0.05, attack: 0.003, dur: 0.06 });   // soft wood tock
     }
     if (step === 2 || step === 6) {
-      marimba(ctx, dest, t, semis(LADDER_SEMI(STREET_CHORD[bar])), 0.13);
-      marimba(ctx, dest, t, semis(LADDER_SEMI(STREET_CHORD[bar] + 2)), 0.10);
+      marimba(ctx, dest, t, semis(tr + LADDER_SEMI(C[bar])), 0.13);
+      marimba(ctx, dest, t, semis(tr + LADDER_SEMI(C[bar] + 2)), 0.10);
     }
     tick(ctx, dest, t, step % 2 === 1 ? 0.04 : 0.02);
-  };
+   };
+  }
 
   // ---- POND song: 16-bar floaty loop, 88 bpm, C major pentatonic. Same family, but
   // dreamier: soft bells with a gentle detuned shimmer, one long bass note per bar,
@@ -325,24 +331,26 @@
   }
 
   /** One eighth-note slot (0..127) of the 16-bar pond loop. */
-  Synth.pondSlot = function (ctx, dest, t, slot, pass) {
+  function pondFn(S) { var PEIGHTH = S.step, tr = S.tr, M = S.m, R = S.r.map(function (x) { return x + tr; });
+   return function (ctx, dest, t, slot, pass) {
     var bar = Math.floor(slot / 8), step = slot % 8, alt = (pass % 2) === 1;
-    var m = POND_MELODY[bar][step];
+    var m = M[bar][step];
     if (m >= 0) {
-      floatBell(ctx, dest, t, semis(LADDER_SEMI(m)), (step % 4 === 0) ? 0.40 : 0.32);
-      if (alt && bar >= 8 && bar < 12) floatBell(ctx, dest, t, semis(LADDER_SEMI(m + 2)), 0.10);
+      floatBell(ctx, dest, t, semis(tr + LADDER_SEMI(m)), (step % 4 === 0) ? 0.40 : 0.32);
+      if (alt && bar >= 8 && bar < 12) floatBell(ctx, dest, t, semis(tr + LADDER_SEMI(m + 2)), 0.10);
     }
     if (step === 0) {                                   // one long round bass note per bar
-      tone(ctx, dest, t, { f: semis(POND_ROOT[bar]), peak: 0.40, attack: 0.02, dur: PEIGHTH * 7 });
-      tone(ctx, dest, t, { type: 'triangle', f: semis(POND_ROOT[bar] + 12), peak: 0.07, attack: 0.02, dur: PEIGHTH * 3, lp: 800 });
+      tone(ctx, dest, t, { f: semis(R[bar]), peak: 0.40, attack: 0.02, dur: PEIGHTH * 7 });
+      tone(ctx, dest, t, { type: 'triangle', f: semis(R[bar] + 12), peak: 0.07, attack: 0.02, dur: PEIGHTH * 3, lp: 800 });
     }
     if (step === 4 && (bar % 2) === 1)                  // a soft fifth sway every other bar
-      tone(ctx, dest, t, { f: semis(POND_ROOT[bar] + 7), peak: 0.16, attack: 0.02, dur: PEIGHTH * 3 });
+      tone(ctx, dest, t, { f: semis(R[bar] + 7), peak: 0.16, attack: 0.02, dur: PEIGHTH * 3 });
     if (step === (POND_BUBBLE[bar % 8] + (alt ? 3 : 0)) % 8) {   // a tiny bubble drifts by
-      var f = semis(LADDER_SEMI(12 + ((bar * 3 + step) % 5)));
+      var f = semis(tr + LADDER_SEMI(12 + ((bar * 3 + step) % 5)));
       tone(ctx, dest, t, { f: f, f2: f * 1.5, glide: 0.06, peak: 0.07, attack: 0.008, dur: 0.12 });
     }
-  };
+   };
+  }
 
   // ---- HOUSE song: 16-bar tiptoe loop, 104 bpm, C major pentatonic. Sneaky but playful:
   // short pizzicato steps on the beat, a sparse soft-bell tune with lots of rests (tiptoeing),
@@ -357,22 +365,24 @@
   var HOUSE_ROOT = [-12, -17, -15, -19,  -12, -17, -15, -19,  -15, -17, -19, -12,  -12, -17, -15, -12];
 
   /** One eighth-note slot (0..127) of the 16-bar house loop. */
-  Synth.houseSlot = function (ctx, dest, t, slot, pass) {
+  function houseFn(S) { var HEIGHTH = S.step, tr = S.tr, M = S.m, R = S.r.map(function (x) { return x + tr; });
+   return function (ctx, dest, t, slot, pass) {
     var bar = Math.floor(slot / 8), step = slot % 8, alt = (pass % 2) === 1;
-    var m = HOUSE_MELODY[bar][step];
+    var m = M[bar][step];
     if (m >= 0) {
-      bell(ctx, dest, t, semis(LADDER_SEMI(m)), (step % 4 === 0) ? 0.36 : 0.28, 0.5);
-      if (alt && bar >= 8 && bar < 12) bell(ctx, dest, t, semis(LADDER_SEMI(m + 2)), 0.09, 0.4);
+      bell(ctx, dest, t, semis(tr + LADDER_SEMI(m)), (step % 4 === 0) ? 0.36 : 0.28, 0.5);
+      if (alt && bar >= 8 && bar < 12) bell(ctx, dest, t, semis(tr + LADDER_SEMI(m + 2)), 0.09, 0.4);
     }
     if (step === 0 || step === 3 || step === 5) {          // tiptoe steps: short plucks, low
-      var root = HOUSE_ROOT[bar] + (step === 3 ? 7 : step === 5 ? 12 : 0);
+      var root = R[bar] + (step === 3 ? 7 : step === 5 ? 12 : 0);
       tone(ctx, dest, t, { type: 'triangle', f: semis(root), peak: step === 0 ? 0.38 : 0.2, attack: 0.005, dur: 0.14, lp: 1200 });
     }
     if (step === 2 || step === 6) {                         // a tiny two-note pluck, off the beat
-      pluck(ctx, dest, t, semis(LADDER_SEMI(HOUSE_ROOT[bar] > -16 ? 7 : 8)), 0.1);
+      pluck(ctx, dest, t, semis(tr + LADDER_SEMI(R[bar] - tr > -16 ? 7 : 8)), 0.1);
     }
     tick(ctx, dest, t, step % 2 === 1 ? 0.03 : 0.01);
-  };
+   };
+  }
 
   // ---- PAINT song: 16-bar dreamy loop, 84 bpm, C major pentatonic. Same family, but calmer
   // than the day song: a soft glockenspiel tune with many rests, one slow plucked bass note
@@ -387,18 +397,20 @@
   var PAINT_ROOT = [-12, -17, -15, -19,  -12, -17, -15, -19,  -15, -17, -19, -12,  -12, -17, -15, -12];
 
   /** One eighth-note slot (0..127) of the 16-bar painting loop. */
-  Synth.paintSlot = function (ctx, dest, t, slot, pass) {
+  function paintFn(S) { var PAEIGHTH = S.step, tr = S.tr, M = S.m, R = S.r.map(function (x) { return x + tr; });
+   return function (ctx, dest, t, slot, pass) {
     var bar = Math.floor(slot / 8), step = slot % 8, alt = (pass % 2) === 1;
-    var m = PAINT_MELODY[bar][step];
+    var m = M[bar][step];
     if (m >= 0) {
-      bell(ctx, dest, t, semis(LADDER_SEMI(m)), (step % 4 === 0) ? 0.34 : 0.27, 0.7);
-      if (alt && bar >= 8 && bar < 12) bell(ctx, dest, t, semis(LADDER_SEMI(m + 2)), 0.08, 0.5);
+      bell(ctx, dest, t, semis(tr + LADDER_SEMI(m)), (step % 4 === 0) ? 0.34 : 0.27, 0.7);
+      if (alt && bar >= 8 && bar < 12) bell(ctx, dest, t, semis(tr + LADDER_SEMI(m + 2)), 0.08, 0.5);
     }
     if (step === 0)                                      // one slow plucked bass note per bar
-      tone(ctx, dest, t, { type: 'triangle', f: semis(PAINT_ROOT[bar]), peak: 0.36, attack: 0.01, dur: PAEIGHTH * 5, lp: 700 });
+      tone(ctx, dest, t, { type: 'triangle', f: semis(R[bar]), peak: 0.36, attack: 0.01, dur: PAEIGHTH * 5, lp: 700 });
     if (step === 4 && (bar % 2) === 1)                   // a soft fifth, every other bar
-      tone(ctx, dest, t, { type: 'triangle', f: semis(PAINT_ROOT[bar] + 7), peak: 0.15, attack: 0.01, dur: PAEIGHTH * 3, lp: 700 });
-  };
+      tone(ctx, dest, t, { type: 'triangle', f: semis(R[bar] + 7), peak: 0.15, attack: 0.01, dur: PAEIGHTH * 3, lp: 700 });
+   };
+  }
 
   /** Soft wet brush swish, ~0.25 s. n (0..8, the pot) picks one note of the pentatonic
    *  scale: band-passed noise tuned to it, plus a very quiet tone on the same note. */
@@ -495,23 +507,25 @@
   }
 
   /** One eighth-note slot (0..127) of the 16-bar bakery loop. */
-  Synth.bakerySlot = function (ctx, dest, t, slot, pass) {
+  function bakeryFn(S) { var BEIGHTH = S.step, tr = S.tr, M = S.m, R = S.r.map(function (x) { return x + tr; }), C = S.c;
+   return function (ctx, dest, t, slot, pass) {
     var bar = Math.floor(slot / 8), step = slot % 8, alt = (pass % 2) === 1;
-    var m = BAKERY_MELODY[bar][step];
+    var m = M[bar][step];
     if (m >= 0) {
-      bell(ctx, dest, t, semis(LADDER_SEMI(m)), (step % 4 === 0) ? 0.42 : 0.32, 0.7);
-      if (alt && bar >= 8 && bar < 12) bell(ctx, dest, t, semis(LADDER_SEMI(m + 2)), 0.10, 0.5);
+      bell(ctx, dest, t, semis(tr + LADDER_SEMI(m)), (step % 4 === 0) ? 0.42 : 0.32, 0.7);
+      if (alt && bar >= 8 && bar < 12) bell(ctx, dest, t, semis(tr + LADDER_SEMI(m + 2)), 0.10, 0.5);
     }
     if (step === 0 || step === 4) {
-      var root = BAKERY_ROOT[bar] + (step === 4 ? 7 : 0);
+      var root = R[bar] + (step === 4 ? 7 : 0);
       pluck(ctx, dest, t, semis(root), 0.42);
     }
     if (step === 2 || step === 6) {
-      pluck(ctx, dest, t, semis(LADDER_SEMI(BAKERY_CHORD[bar])), 0.16);
-      pluck(ctx, dest, t, semis(LADDER_SEMI(BAKERY_CHORD[bar] + 2)), 0.12);
+      pluck(ctx, dest, t, semis(tr + LADDER_SEMI(C[bar])), 0.16);
+      pluck(ctx, dest, t, semis(tr + LADDER_SEMI(C[bar] + 2)), 0.12);
     }
     tick(ctx, dest, t, step % 2 === 1 ? 0.025 : 0.012);
-  };
+   };
+  }
 
   // ---- Bakery kitchen sounds (all soft and short).
   /** Oven ding: one clear bell, high and bright but gentle (~1.2 s). */
@@ -605,25 +619,231 @@
     bell(ctx, dest, t + 0.5, pent(14), 0.08, 0.3);        // a last little sparkle
   };
 
-  Synth.musicSlot = Synth.nightSlot;   // backwards-compatible name
-  var SONGS = {
-    night: { slots: 64, step: EIGHTH, fn: Synth.nightSlot, gain: 1 },
-    day:   { slots: 128, step: DEIGHTH, fn: Synth.daySlot, gain: 0.7 },
-    street: { slots: 128, step: SEIGHTH, fn: Synth.streetSlot, gain: 0.7 },
-    bakery: { slots: 128, step: BEIGHTH, fn: Synth.bakerySlot, gain: 0.7 },
-    pond: { slots: 128, step: PEIGHTH, fn: Synth.pondSlot, gain: 0.7 },
-    house: { slots: 128, step: HEIGHTH, fn: Synth.houseSlot, gain: 0.7 },
-    paint: { slots: 128, step: PAEIGHTH, fn: Synth.paintSlot, gain: 0.7 }
+  // ---- Song generator: a small seeded melody maker, so every place gets several fixed songs
+  // (same seed, same song). All notes are on the pentatonic ladder, phrases are 4 bars
+  // (A, A with a new ending, B, A with the home ending), the last note of a phrase is a home
+  // tone, and each style has its own rhythm masks (1 = a note on that eighth, 0 = rest).
+  function rng(seed) {                                  // mulberry32
+    var a = seed >>> 0;
+    return function () {
+      a = (a + 0x6D2B79F5) >>> 0;
+      var t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function pickOf(r, arr) { return arr[Math.floor(r() * arr.length)]; }
+  var MOVES = [-2, -1, -1, -1, 0, 1, 1, 1, 2], HOME = [4, 5, 7, 9];
+  function genPhrase(r, st, start, bars, open) {
+    var out = [], idx = start;
+    for (var b = 0; b < bars; b++) {
+      var last = b === bars - 1, mask = pickOf(r, last && !open ? st.end : st.rhy), row = [], lastOn = -1;
+      for (var s = 0; s < 8; s++) {
+        if (mask[s]) { idx = Math.max(st.lo, Math.min(st.hi, idx + pickOf(r, MOVES))); row.push(idx); lastOn = s; }
+        else row.push(_);
+      }
+      if (last && !open && lastOn >= 0) {                // land on the nearest home tone
+        var best = HOME[0];
+        for (var h = 0; h < HOME.length; h++) if (HOME[h] <= st.hi && Math.abs(HOME[h] - idx) < Math.abs(best - idx)) best = HOME[h];
+        row[lastOn] = best; idx = best;
+      }
+      out.push(row);
+    }
+    return out;
+  }
+  function endOnTonic(rows) {                           // the song's last note is the key note
+    var row = rows[rows.length - 1];
+    for (var i = 7; i >= 0; i--) if (row[i] >= 0) { row[i] = 5; break; }
+  }
+  var RC = -12, RF = -19, RG = -17, RA = -15;           // bass roots (semitones from C4): C F G Am
+  var CHORD_OF = {}; CHORD_OF[RC] = 2; CHORD_OF[RF] = 4; CHORD_OF[RG] = 3; CHORD_OF[RA] = 2;
+  var PROGS = [[RC, RF, RG, RC], [RC, RA, RF, RG], [RC, RG, RA, RF], [RC, RF, RC, RG], [RA, RF, RC, RG]];
+  /** 16 bars: {m: melody rows, r: root per bar, c: off-beat chord tone per bar}. */
+  function genSong(seed, st) {
+    var r = rng(seed), A = genPhrase(r, st, pickOf(r, [5, 6, 7]), 4), B = genPhrase(r, st, pickOf(r, [7, 8, 9]), 4);
+    var A2 = A.slice(0, 3).concat(genPhrase(r, st, 6, 1)), A3 = A.slice(0, 3).concat(genPhrase(r, st, 5, 1));
+    var m = A.concat(A2, B, A3), pa = pickOf(r, PROGS), pb = pickOf(r, PROGS), roots = pa.concat(pa, pb, pa);
+    endOnTonic(m); roots[15] = RC;
+    return { m: m, r: roots, c: roots.map(function (x) { return CHORD_OF[x]; }) };
+  }
+  // rhythm masks per style
+  var RHY = {
+    bounce: { lo: 4, hi: 9,
+      rhy: [[1,0,1,1,1,0,1,0], [1,0,1,0,1,1,1,0], [1,1,0,1,1,0,1,0], [1,0,1,1,0,1,1,0]],
+      end: [[1,0,1,0,1,0,0,0], [1,0,1,1,1,0,0,0]] },
+    walk: { lo: 4, hi: 9,
+      rhy: [[1,0,1,0,1,1,1,0], [1,0,1,1,1,0,1,0], [1,0,1,0,1,0,1,1]],
+      end: [[1,0,1,0,1,0,0,0], [1,0,1,1,0,0,0,0]] },
+    dream: { lo: 4, hi: 9,
+      rhy: [[1,0,0,1,0,1,0,0], [1,0,1,0,0,0,1,0], [1,0,0,0,1,0,1,0], [0,0,1,0,1,0,0,1]],
+      end: [[1,0,1,0,0,0,0,0], [1,0,0,1,0,0,0,0]] },
+    tiptoe: { lo: 4, hi: 9,
+      rhy: [[0,1,0,1,0,1,0,0], [1,0,0,1,0,1,0,1], [0,1,0,0,1,0,1,0]],
+      end: [[1,0,1,0,0,0,0,0], [0,1,0,1,0,0,0,0]] },
+    lull: { lo: 4, hi: 9,
+      rhy: [[1,0,1,0,1,0,1,0], [1,0,1,0,1,0,0,0], [1,0,0,0,1,0,1,0]],
+      end: [[1,0,0,0,0,0,0,0], [1,0,1,0,0,0,0,0]] }
   };
+  function bpmStep(bpm) { return 60 / bpm / 2; }
+  /** One day song: fn is a factory (dayFn...), data the 16-bar spec, tr the key in semitones. */
+  function make(fn, bpm, tr, data) {
+    data.step = bpmStep(bpm); data.tr = tr;
+    return { slots: 128, loops: 2, step: data.step, bpm: bpm, tr: tr, fn: fn(data), gain: 0.7 };
+  }
+  function gen(fn, bpm, tr, seed, style) { return make(fn, bpm, tr, genSong(seed, RHY[style])); }
+
+  // ---- Night: three lullabies (8 bars, 3 passes each). The generated ones use soft pads.
+  var PADC = { C: [-12, -8, -5], A: [-15, -12, -8], G: [-17, -15, -10] };
+  var LULL_PROGS = [['C', 'A', 'C', 'G', 'A', 'G', 'C', 'C'], ['C', 'G', 'A', 'G', 'C', 'A', 'G', 'C'], ['A', 'C', 'G', 'C', 'A', 'G', 'C', 'C']];
+  function genLull(seed, bpm, tr, prog) {
+    var r = rng(seed), st = RHY.lull, A = genPhrase(r, st, 5, 4), B = genPhrase(r, st, 7, 4);
+    var m = A.concat(B), alt3 = genPhrase(r, st, 7, 1, true)[0];
+    endOnTonic(m);
+    var d = { m: m, alt3: alt3, pads: LULL_PROGS[prog].map(function (k) { return PADC[k]; }), step: bpmStep(bpm), tr: tr };
+    return { slots: 64, loops: 3, step: d.step, bpm: bpm, tr: tr, fn: nightFn(d), gain: 1 };
+  }
+
+  // ---- STREET ANTHEM (original): 32 bars, 124 bpm, in D (tr 2). Verse (8 bars, sparse and
+  // stepwise, half-time kick) -> pre-chorus (4 bars climbing, the last bar a "power-up" riser:
+  // a noise sweep, a gliding tone and rising claps) -> chorus (8 bars, the hook leaps up and
+  // is sung twice) -> pre-chorus again -> chorus again, now with a low double. Shiny bells and
+  // marimba on top, soft plucked chords on the off-beats, a gentle kick and soft hand-claps.
+  var AN_BPM = 124;
+  var AN_V = [[7,_,_,5,6,_,7,_], [9,_,7,_,6,_,5,_], [5,_,6,7,_,_,6,5], [4,_,5,_,6,_,_,_],
+              [7,_,_,5,6,_,7,_], [9,_,10,_,9,_,7,_], [8,_,7,6,7,_,5,_], [6,_,5,_,6,7,_,_]];
+  var AN_P = [[5,_,6,_,7,_,8,_], [6,_,7,_,8,_,9,_], [7,7,8,8,9,9,10,10], [10,_,_,_,_,_,_,_]];
+  var AN_C = [[10,_,10,9,10,_,11,_], [10,_,9,_,7,_,_,_], [9,_,9,7,9,_,10,_], [9,_,7,_,5,_,_,_],
+              [10,_,10,9,10,_,11,_], [12,_,11,_,10,_,9,_], [11,_,10,9,10,_,9,7], [10,_,9,_,10,_,_,_]];
+  var AN_C2 = AN_C.slice(0, 7).concat([[10,_,_,_,_,_,_,_]]);
+  var AN_MELODY = AN_V.concat(AN_P, AN_C, AN_P, AN_C2);
+  var AN_ROOT = [RA, RF, RC, RG, RA, RF, RC, RG,   RF, RG, RF, RG,
+                 RF, RC, RG, RA, RF, RC, RG, RC,   RF, RG, RF, RG,
+                 RF, RC, RG, RA, RF, RC, RG, RC];
+
+  function clap(ctx, dest, t, peak) {                   // soft hand-clap: two quick noise puffs
+    for (var k = 0; k < 2; k++) {
+      var src = ctx.createBufferSource(), bp = ctx.createBiquadFilter(), g = ctx.createGain(), tt = t + k * 0.012;
+      src.buffer = noiseBuffer(ctx);
+      bp.type = 'bandpass'; bp.frequency.value = 1500; bp.Q.value = 0.9;
+      g.gain.setValueAtTime(0.0001, tt);
+      g.gain.linearRampToValueAtTime(peak * (k ? 1 : 0.6), tt + 0.004);
+      g.gain.exponentialRampToValueAtTime(0.0001, tt + (k ? 0.1 : 0.03));
+      src.connect(bp); bp.connect(g); g.connect(dest);
+      src.start(tt, Math.random() * 0.5); src.stop(tt + 0.12);
+    }
+  }
+  function riser(ctx, dest, t, len) {                   // power-up sweep over `len` seconds
+    var src = ctx.createBufferSource(), bp = ctx.createBiquadFilter(), g = ctx.createGain();
+    src.buffer = noiseBuffer(ctx); src.loop = true;
+    bp.type = 'bandpass'; bp.Q.value = 1.4;
+    bp.frequency.setValueAtTime(500, t); bp.frequency.exponentialRampToValueAtTime(5200, t + len);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(0.11, t + len * 0.95);
+    g.gain.linearRampToValueAtTime(0.0001, t + len);
+    src.connect(bp); bp.connect(g); g.connect(dest);
+    src.start(t); src.stop(t + len + 0.02);
+    tone(ctx, dest, t, { type: 'triangle', f: 330, f2: 1320, glide: len * 0.95, peak: 0.07, attack: len * 0.3, dur: len, lp: 3000 });
+  }
+  function anthemFn(S) {
+    var STEP = S.step, tr = S.tr, M = S.m, R = S.r.map(function (x) { return x + tr; });
+    return function (ctx, dest, t, slot, pass) {
+      var bar = Math.floor(slot / 8), step = slot % 8;
+      var chorus = (bar >= 12 && bar < 20) || bar >= 24, pre = (bar >= 8 && bar < 12) || (bar >= 20 && bar < 24);
+      var rise = bar === 11 || bar === 23, root = R[bar], minor = S.r[bar] === RA;
+      var m = M[bar][step];
+      if (m >= 0) {
+        var pk = (step % 4 === 0) ? 0.44 : 0.36;
+        bell(ctx, dest, t, semis(tr + LADDER_SEMI(m)), pk, 0.7);
+        if (chorus) marimba(ctx, dest, t, semis(tr + LADDER_SEMI(m)), 0.2);
+        if (bar >= 24) marimba(ctx, dest, t, semis(tr + LADDER_SEMI(m - 5)), 0.2);       // low double, last chorus
+        else if (chorus && bar >= 16) bell(ctx, dest, t, semis(tr + LADDER_SEMI(m + 2)), 0.1, 0.5);
+      }
+      // bass: beats 1 and 3 in the verse, a steady pulse from the pre-chorus on
+      if (step === 0 || step === 4 || ((chorus || pre) && !rise && (step === 2 || step === 6)))
+        tone(ctx, dest, t, { f: semis(root + (step === 4 ? 7 : 0)), peak: chorus ? 0.46 : 0.4, attack: 0.008, dur: STEP * (step % 2 ? 1.5 : 2.6) });
+      if (step === 0 || step === 4 || (chorus && (step === 2 || step === 6))) { if (!rise) kick(ctx, dest, t, chorus ? 0.3 : 0.24); }
+      if ((step === 2 || step === 6) && !rise) clap(ctx, dest, t, chorus ? 0.1 : 0.06);
+      // shiny off-beat chord plucks (chorus: every off-beat, verse: bars alternate)
+      if (step % 2 === 1 && (chorus || pre) && !rise || (step === 3 && !chorus && !pre)) {
+        pluck(ctx, dest, t, semis(root + 24), 0.07);
+        pluck(ctx, dest, t, semis(root + 24 + (minor ? 3 : 4)), 0.05);
+        pluck(ctx, dest, t, semis(root + 31), 0.05);
+      }
+      if (rise) {
+        if (step === 0) riser(ctx, dest, t, STEP * 8);
+        if (step >= 4) clap(ctx, dest, t, 0.04 + (step - 4) * 0.025);                   // rising claps
+        if (step === 0) kick(ctx, dest, t, 0.24);
+      }
+      tick(ctx, dest, t, chorus ? 0.05 : step % 2 === 1 ? 0.035 : 0.015);
+    };
+  }
+
+  Synth.nightSlot = nightFn({ m: MELODY, alt3: MELODY_ALT_BAR3, pads: PADS, step: EIGHTH, tr: 0 });
+  Synth.musicSlot = Synth.nightSlot;   // backwards-compatible name
+  Synth.daySlot = dayFn({ m: DAY_MELODY, r: DAY_ROOT, step: DEIGHTH, tr: 0 });
+  Synth.streetSlot = streetFn({ m: STREET_MELODY, r: STREET_ROOT, c: STREET_CHORD, step: SEIGHTH, tr: 0 });
+  Synth.pondSlot = pondFn({ m: POND_MELODY, r: POND_ROOT, step: PEIGHTH, tr: 0 });
+  Synth.houseSlot = houseFn({ m: HOUSE_MELODY, r: HOUSE_ROOT, step: HEIGHTH, tr: 0 });
+  Synth.paintSlot = paintFn({ m: PAINT_MELODY, r: PAINT_ROOT, step: PAEIGHTH, tr: 0 });
+  Synth.bakerySlot = bakeryFn({ m: BAKERY_MELODY, r: BAKERY_ROOT, c: BAKERY_CHORD, step: BEIGHTH, tr: 0 });
+
+  // SONGS[key] = the songs of one place ('day' is the star game). Song 0 is the first one ever
+  // written for that place; the others come from the generator (fixed seeds, other tempo and key).
+  var SONGS = {
+    night: [
+      { slots: 64, loops: 3, step: EIGHTH, bpm: BPM, tr: 0, fn: Synth.nightSlot, gain: 1 },
+      genLull(7001, 88, -5, 1), genLull(7002, 100, 2, 2)
+    ],
+    day: [
+      { slots: 128, loops: 2, step: DEIGHTH, bpm: DAY_BPM, tr: 0, fn: Synth.daySlot, gain: 0.7 },
+      gen(dayFn, 132, 2, 1101, 'bounce'), gen(dayFn, 116, -3, 1102, 'bounce')
+    ],
+    street: [
+      { slots: 128, loops: 2, step: SEIGHTH, bpm: STREET_BPM, tr: 0, fn: Synth.streetSlot, gain: 0.7 },
+      gen(streetFn, 112, 2, 2101, 'walk'), gen(streetFn, 96, -2, 2102, 'walk'),
+      { slots: 256, loops: 1, step: bpmStep(AN_BPM), bpm: AN_BPM, tr: 2, gain: 0.7, anthem: true,
+        fn: anthemFn({ m: AN_MELODY, r: AN_ROOT, step: bpmStep(AN_BPM), tr: 2 }) }
+    ],
+    bakery: [
+      { slots: 128, loops: 2, step: BEIGHTH, bpm: BAKE_BPM, tr: 0, fn: Synth.bakerySlot, gain: 0.7 },
+      gen(bakeryFn, 104, 2, 3101, 'walk'), gen(bakeryFn, 120, -3, 3102, 'bounce')
+    ],
+    pond: [
+      { slots: 128, loops: 2, step: PEIGHTH, bpm: POND_BPM, tr: 0, fn: Synth.pondSlot, gain: 0.7 },
+      gen(pondFn, 96, 3, 4101, 'dream'), gen(pondFn, 80, -2, 4102, 'dream')
+    ],
+    house: [
+      { slots: 128, loops: 2, step: HEIGHTH, bpm: HOUSE_BPM, tr: 0, fn: Synth.houseSlot, gain: 0.7 },
+      gen(houseFn, 112, -3, 5101, 'tiptoe'), gen(houseFn, 96, 2, 5102, 'tiptoe')
+    ],
+    paint: [
+      { slots: 128, loops: 2, step: PAEIGHTH, bpm: PAINT_BPM, tr: 0, fn: Synth.paintSlot, gain: 0.7 },
+      gen(paintFn, 92, 2, 6101, 'dream'), gen(paintFn, 76, -3, 6102, 'dream')
+    ]
+  };
+  var ANTHEM = 3;   // SONGS.street[3]: the first song every time the street music starts
+  var KEYS = ['day', 'street', 'bakery', 'pond', 'house', 'paint', 'night'];
   var XFADE = 3;   // seconds, mood crossfade
 
   // ---------------------------------------------------------------- runtime
   var ctx = null, master = null, sfxBus = null, musicBus = null, comp = null;
   var muted = false, suspended = false, musicStarted = false, unlockedSpeech = false;
   var musicTimer = null, nextSlotTime = 0, slotCounter = 0;
-  var mood = 'day', place = 'stars', curMood = 'day', pendingMood = null, songBus = {};
-  // curMood / pendingMood hold a SONG key: 'day', 'street', 'bakery', 'pond', 'house' or 'night'.
-  function wantSong() { return mood === 'night' ? 'night' : (place === 'street' || place === 'bakery' || place === 'pond' || place === 'house' || place === 'paint' ? place : 'day'); }
+  var mood = 'day', place = 'stars', songBus = {};
+  // A song is {key, idx}: key is 'day' (the star game), 'street', 'bakery', 'pond', 'house',
+  // 'paint' or 'night'; idx is one of SONGS[key]. cur plays now (null before init), pending
+  // starts at the next bar line, want is the target of the last setPlace / setMood.
+  var cur = null, pending = null, lastIdx = {};
+  function wantKey() { return mood === 'night' ? 'night' : (place === 'street' || place === 'bakery' || place === 'pond' || place === 'house' || place === 'paint' ? place : 'day'); }
+  function songOf(s) { return SONGS[s.key][s.idx]; }
+  function busOf(s) { return songBus[s.key + ':' + s.idx]; }
+  /** A random song of the place, never the same as the last one chosen for it. */
+  function choose(key) {
+    var n = SONGS[key].length, i = Math.floor(Math.random() * n);
+    if (n > 1 && i === lastIdx[key]) i = (i + 1 + Math.floor(Math.random() * (n - 1))) % n;
+    lastIdx[key] = i;
+    return i;
+  }
+  var want = { key: 'day', idx: choose('day') };
   var lastBubble = 0, lastSquish = 0, lastClink = -1e9, lastRustle = -1e9, lastBrush = -1e9, lastWipe = -1e9, stepFlip = false;
 
   try {
@@ -647,11 +867,14 @@
       musicBus = ctx.createGain(); musicBus.gain.value = LEVELS.music;
       sfxBus.connect(master); musicBus.connect(master);
       // one sub-bus per song, so moods can be crossfaded under the shared (ducked) musicBus
-      curMood = wantSong(); pendingMood = null;
-      ['day', 'street', 'bakery', 'pond', 'house', 'paint', 'night'].forEach(function (k) {
-        songBus[k] = ctx.createGain();
-        songBus[k].gain.value = (k === curMood) ? SONGS[k].gain : 0;
-        songBus[k].connect(musicBus);
+      retarget(); cur = { key: want.key, idx: want.idx }; pending = null;
+      KEYS.forEach(function (k) {
+        SONGS[k].forEach(function (song, i) {
+          var id = k + ':' + i;
+          songBus[id] = ctx.createGain();
+          songBus[id].gain.value = (k === cur.key && i === cur.idx) ? song.gain : 0;
+          songBus[id].connect(musicBus);
+        });
       });
       master.connect(comp); comp.connect(ctx.destination);
     } catch (e) { ctx = null; }
@@ -667,31 +890,49 @@
     } catch (e) { /* ignore */ }
   }
 
+  /** Point `want` at the song the mood and place ask for. Going to another place picks a random
+   *  song of it (never the one chosen last; the street always starts with its anthem); staying on the key that plays keeps that song. */
+  function retarget() {
+    var w = wantKey();
+    if (w === want.key) return;
+    if (cur && w === cur.key) want = { key: w, idx: cur.idx };
+    else if (w === 'street') { lastIdx.street = ANTHEM; want = { key: w, idx: ANTHEM }; }   // the anthem comes first
+    else want = { key: w, idx: choose(w) };
+  }
   /** Move to the wanted song: at the next bar line if music runs, else at once. */
   function applySong() {
-    if (!ctx) return;                                  // before init(): remembered, used at start
-    var w = wantSong();
-    if (musicTimer) { pendingMood = (w !== curMood) ? w : null; return; }
-    songBus[curMood].gain.value = 0; songBus[w].gain.value = SONGS[w].gain;
-    curMood = w; pendingMood = null; slotCounter = 0;
+    retarget();
+    if (!ctx || !cur) return;                          // before init(): remembered, used at start
+    var same = want.key === cur.key && want.idx === cur.idx;
+    if (musicTimer) { pending = same ? null : { key: want.key, idx: want.idx }; return; }
+    busOf(cur).gain.value = 0; busOf(want).gain.value = songOf(want).gain;
+    cur = { key: want.key, idx: want.idx }; pending = null; slotCounter = 0;
   }
 
   // ---- music scheduler (lookahead): setInterval + AudioContext time
   /** Crossfade to another song starting at audio time T. */
   function switchSong(next, T) {
-    var out = songBus[curMood].gain, inn = songBus[next].gain;
+    var out = busOf(cur).gain, inn = busOf(next).gain;
     out.cancelScheduledValues(T); out.setValueAtTime(out.value, T); out.linearRampToValueAtTime(0, T + XFADE);
-    inn.cancelScheduledValues(T); inn.setValueAtTime(inn.value, T); inn.linearRampToValueAtTime(SONGS[next].gain, T + XFADE);
-    curMood = next; pendingMood = null; slotCounter = 0;
+    inn.cancelScheduledValues(T); inn.setValueAtTime(inn.value, T); inn.linearRampToValueAtTime(songOf(next).gain, T + XFADE);
+    cur = { key: next.key, idx: next.idx }; pending = null; slotCounter = 0;
   }
   function musicTick() {
     if (!ctx || suspended || ctx.state !== 'running') return;
     var horizon = ctx.currentTime + 0.35;
     if (nextSlotTime < ctx.currentTime - 0.1) nextSlotTime = ctx.currentTime + 0.05; // fell behind
     while (nextSlotTime < horizon) {
-      if (pendingMood && slotCounter % 8 === 0) switchSong(pendingMood, nextSlotTime);  // bar boundary
-      var song = SONGS[curMood], slot = slotCounter % song.slots, pass = Math.floor(slotCounter / song.slots);
-      try { song.fn(ctx, songBus[curMood], nextSlotTime, slot, pass); } catch (e) { /* keep going */ }
+      if (slotCounter % 8 === 0) {                       // bar boundary
+        var s0 = songOf(cur);
+        if (!pending && slotCounter >= s0.slots * s0.loops) {   // the song ended: another one of this place
+          lastIdx[cur.key] = cur.idx;
+          want = { key: cur.key, idx: choose(cur.key) };
+          pending = { key: want.key, idx: want.idx };
+        }
+        if (pending) switchSong(pending, nextSlotTime);
+      }
+      var song = songOf(cur), slot = slotCounter % song.slots, pass = Math.floor(slotCounter / song.slots);
+      try { song.fn(ctx, busOf(cur), nextSlotTime, slot, pass); } catch (e) { /* keep going */ }
       nextSlotTime += song.step;
       slotCounter++;
     }
@@ -932,7 +1173,12 @@
 
     // test hooks (offline rendering / auditioning); not part of the game contract
     _synth: Synth, _levels: LEVELS, _eighth: EIGHTH, _dayEighth: DEIGHTH, _songs: SONGS,
-    _song: function () { return curMood; }, _voiceText: VOICE_TEXT
+    _song: function () { return (cur || want).key; },
+    _songIndex: function () { return (cur || want).idx; },
+    _want: function () { return { key: want.key, idx: want.idx }; },
+    _songCount: function (p) { var k = p === 'stars' ? 'day' : p; return SONGS[k] ? SONGS[k].length : 0; },
+    _forceEnd: function () { if (cur) { var s0 = songOf(cur); slotCounter = s0.slots * s0.loops; } },
+    _voiceText: VOICE_TEXT
   };
 
   window.Sound = Sound;

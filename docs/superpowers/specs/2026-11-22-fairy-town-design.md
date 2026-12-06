@@ -195,6 +195,15 @@ The finished cakes appear small in the bakery window, the last 6. It's optional,
   - The total is never shown as a number.
 - **Bubble bumping:** in the pond, and also in the washing step of the star game.
 
+## Changes after the step 1 preview (owner, 2026-11-24)
+
+The owner approved the new look and asked for these before step 2:
+
+- **Bella's tail** looks like a horse's tail: long flowing hair from the dock, not a pom-pom. It keeps its two colors (pink and lilac-white).
+- **Bella's mane** sits on the neck without gaps. Today it looks a little detached.
+- **The mud cloud can be avoided.** It flies in at its own height and no longer follows Bella. If she flies around it, it drifts away and comes back a few stars later. Hitting it still leads to the wash, as before.
+- **Levels in the star game.** Each full big star in the score bar (every 10 stars) is a new level, and the game gets a little quicker: the world moves 10% faster per level, capped at 1.8x. Bella's up and down control does not change. Every new game starts at level 1. This replaces "unchanged in rules" in Goals for the star game.
+
 ## Delivery order
 
 **The current game stays live and unchanged until the new world is ready** (owner's decision). The work happens on a `town` branch, and `main` (the live game at https://gsanchietti.github.io/unicorn/) isn't touched.
@@ -213,6 +222,20 @@ After step 1, work stops until the owner has tried the preview and approved the 
 3. **The bakery,** with the husky as the first friend, then Pagi, the mouse and the lizard (Fable draws the friends).
 4. **The bubble pond,** with the octopuses.
 5. **Physics extras:** squishy clouds and hop, the Matter.js star jar, bumping bubbles.
+6. **The house: hide and seek** (owner, 2026-11-25). The orange house on the street opens. Inside, the friends (husky, Pagi, mouse, lizard, an octopus) hide behind the sofa, the curtains, a basket, the wardrobe door and other furniture, with a tail or ears peeking out. A tap on a hiding spot makes it wiggle, and the friend pops out giggling: 1 star each. When everyone is found they all cheer, then hide again in new spots. Nothing to read, no wrong taps (an empty spot just wiggles), one finger.
+   - **Be quick (owner, 2026-11-25):** a friend who is peeking doesn't wait forever. After a few seconds (start at about 5 s) it scurries, giggling and in plain sight, to another hiding spot, so she can follow it with her eyes and try again. Nothing is lost: no points taken, no fail sound, the friend can still be found. This is a playful chase, not a punishing timer.
+   - The wait gets a little shorter as she finds more friends in a row (never below about 2.5 s), and resets when everyone has been found.
+7. **Painting the wall** (owner, 2026-12-01). A cream garden wall on the street, with a brush sign, opens a new place. Inside, six line drawings from her bedroom wall hang as frames: the moon with its ladder, the mushroom house, the mouse in the balloon, the orange house, the fox with balloons, Pagi with the bee. She taps one and it opens big, in ink lines only. She picks a paint pot and taps (or drags over) a part of the picture: it fills with that color, in colored pencil. Nothing to read, no wrong color (any color on any part is fine), one finger.
+   - **Pots:** nine mural colors, a rainbow pot (each part gets the next rainbow color) and a sponge that cleans a part back to the wall. No undo: she paints over or sponges. A big clean button (a bucket of water) wipes the whole picture at once: she holds it for a second, so a slip of the finger never erases a picture (owner, 2026-12-01).
+   - **Sloppy taps are fine:** a tap on a line or just beside a part colors the nearest part. The parts are big (6 to 12 per picture); small things (windows, stars) count as one part.
+   - **Finished:** when every part has a color the picture wobbles and sparkles, with confetti and "Bravissima!", and gives 3 stars. She can go on recoloring it.
+   - **Kept:** the colors are saved as small data (`bella.paintings`), so the frames show her pictures the next time, and she goes on where she stopped.
+   - **Built for `file://`:** every part is a path drawn in code and taps are tested against the paths. No pixels are read, so there is no flood fill.
+
+## Ideas for later (not planned yet)
+
+- **Pop-up book street (owner, 2026-12-01):** keep the flat mural drawings, but stand them as paper cut-outs at different depths, with a white paper edge and a soft shadow. The camera tilts a little as Bella walks, and each house pops up like a pop-up book the first time she comes near. A minimal preview is in `tools/popup-preview.html` (CSS 3D transforms, no WebGL, no library; screenshot `docs/superpowers/review/popup/popup-3d.jpg`). Before building it for the whole street: a speed check on a real phone. The full street draft cost about 21 ms of script per frame in headless Chrome before any tuning.
+- Other ideas from the owner's list: bedtime (tuck the friends in), a music room, pasta-making in the bakery, recorded family voices.
 
 ## Left to the builder
 
