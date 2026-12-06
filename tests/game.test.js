@@ -1739,17 +1739,47 @@ test('friend sizes stay right across scenes', () => single(async ({ page }) => {
 // its own service worker and cache, and the preview must not touch the live save data.
 // The test builds that site in a temp folder (the game at the root, next/ by publish-preview.sh).
 
-test('live game and preview stay separate', async () => {
-  // Build what main will serve: the game at the root (the live game) and a copy
-  // in next/ (the preview), both with the same sw.js, which picks its cache
-  // series from its scope: 'bella-v<N>' at the root, 'bella-next-<N>' in next/.
-  const fs = require('fs'), os = require('os'), cp = require('child_process');
+test('the old preview retires and the live game upgrades', async () => {
+  // The old site: the game at the root and a preview copy in next/, both with
+  // the OLD worker (from git HEAD~ of this change: scope picks the cache
+  // series). A phone has the old live cache 'bella-v4', the old preview, and a
+  // saved best score. Then main is swapped for the new site: the new sw.js at
+  // the root and next/ = retired-next/.
+  const fs = require('fs'), os = require('os');
   const ROOT = path.resolve(__dirname, '..');
   const site = fs.mkdtempSync(path.join(os.tmpdir(), 'bella-site-'));
-  for (const f of ['index.html', 'style.css', 'manifest.webmanifest', 'sw.js', 'js', 'assets/icons', 'assets/fonts']) {
+  const GAME = ['index.html', 'style.css', 'manifest.webmanifest', 'js', 'assets/icons', 'assets/fonts'];
+  const OLD_SW = `'use strict';
+var VERSION = 12;
+var PREVIEW = self.registration.scope.indexOf('/next/') !== -1;
+var PREFIX = PREVIEW ? 'bella-next-' : 'bella-v';
+var CACHE = PREFIX + VERSION;
+var FILES = __FILES__;
+self.addEventListener('install', function (e) {
+  e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(FILES); }).then(function () { return self.skipWaiting(); }));
+});
+self.addEventListener('activate', function (e) {
+  e.waitUntil(caches.keys().then(function (keys) {
+    return Promise.all(keys.filter(function (k) {
+      return k !== CACHE && k.indexOf(PREFIX) === 0 && (PREVIEW || k.indexOf('bella-next-') !== 0);
+    }).map(function (k) { return caches.delete(k); }));
+  }).then(function () { return self.clients.claim(); }));
+});
+self.addEventListener('fetch', function (e) {
+  if (e.request.method !== 'GET') return;
+  if (!PREVIEW && new URL(e.request.url).pathname.indexOf('/next/') !== -1) return;
+  e.respondWith(caches.open(CACHE).then(function (c) { return c.match(e.request, { ignoreSearch: true }); })
+    .then(function (hit) { return hit || fetch(e.request); }));
+});
+`;
+  const files = JSON.stringify(eval(/var FILES = (\[[^\]]*\])/.exec(fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8'))[1]));
+  const oldSw = OLD_SW.replace('__FILES__', files);
+  for (const f of GAME) {
     fs.cpSync(path.join(ROOT, f), path.join(site, f), { recursive: true });
+    fs.cpSync(path.join(ROOT, f), path.join(site, 'next', f), { recursive: true });
   }
-  cp.execFileSync('sh', [path.join(ROOT, 'tools/publish-preview.sh'), ROOT, site]);
+  fs.writeFileSync(path.join(site, 'sw.js'), oldSw);
+  fs.writeFileSync(path.join(site, 'next', 'sw.js'), oldSw);
   const n = /VERSION = (\d+)/.exec(fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8'))[1];
   const srv = await startServer(site);
   const ctx = await browser.createBrowserContext();
@@ -1758,39 +1788,43 @@ test('live game and preview stay separate', async () => {
   page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') errors.push('console.' + m.type() + ': ' + m.text()); });
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
   await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
-  const controlled = async () => {
-    await ev(page, () => navigator.serviceWorker.ready.then(() => true));
-    await page.reload({ waitUntil: 'load' });
-    await page.waitForFunction(() => window.__bella && window.__bella.scene && navigator.serviceWorker.controller, { timeout: 5000 });
-  };
-  const swUrl = () => ev(page, () => navigator.serviceWorker.controller.scriptURL);
+  const ready = () => ev(page, () => navigator.serviceWorker.ready.then(() => true));
   try {
-    // A phone that had the old live game: its cache is 'bella-v4', and the best score is saved.
+    // The old phone: live game, old caches, best score, then the old preview.
     await page.goto(srv.url, { waitUntil: 'load' });
+    await ready();
     await ev(page, () => caches.open('bella-v4').then(() => localStorage.setItem('bella.best', '77')));
-
-    // The preview first (its cache must survive the live worker's cleanup later).
     await page.goto(srv.url + 'next/', { waitUntil: 'load' });
-    await controlled();
-    assert.ok((await swUrl()).endsWith('/next/sw.js'), 'preview sw: ' + await swUrl());
+    await ready();
+    const before = await ev(page, () => caches.keys());
+    assert.ok(before.includes('bella-v12') && before.includes('bella-next-12'), 'old caches: ' + before);
 
-    // The live game at /: the new game, its own worker and cache; the old cache is gone.
-    await page.goto(srv.url, { waitUntil: 'load' });
-    await controlled();
-    assert.ok(!(await swUrl()).includes('/next/'), 'live sw: ' + await swUrl());
-    assert.strictEqual(await ev(page, () => typeof window.Core), 'object', 'the live game is the new game');
-    await waitFor(page, () => caches.keys().then((k) => k.indexOf('bella-v4') === -1), 5000);
+    // Swap in the new site.
+    fs.cpSync(path.join(ROOT, 'sw.js'), path.join(site, 'sw.js'));
+    fs.rmSync(path.join(site, 'next'), { recursive: true, force: true });
+    fs.cpSync(path.join(ROOT, 'retired-next'), path.join(site, 'next'), { recursive: true });
+
+    // The old preview URL ends on the main game.
+    await page.goto(srv.url + 'next/', { waitUntil: 'load' });
+    await page.waitForFunction(() => location.pathname.indexOf('/next/') === -1, { timeout: 10000 });
+    await page.waitForFunction(() => window.__bella && window.__bella.scene, { timeout: 10000 });
+    assert.strictEqual(new URL(page.url()).pathname, '/', 'ended at ' + page.url());
+    assert.strictEqual(await ev(page, () => typeof window.Core), 'object');
+
+    // The /next/ worker goes away; the preview caches too.
+    await waitFor(page, () => navigator.serviceWorker.getRegistrations().then((r) => !r.some((x) => x.scope.indexOf('/next/') !== -1)), 10000);
+    // The root worker upgrades to the new cache, older ones are deleted.
+    await ready();
+    await waitFor(page, (n) => caches.keys().then((k) => k.length === 1 && k[0] === 'bella-v' + n), 10000, n);
     const keys = await ev(page, () => caches.keys());
-    assert.ok(keys.includes('bella-v' + n) && keys.includes('bella-next-' + n), 'caches: ' + keys);
-    assert.ok(!keys.includes('bella-v4'), 'old live cache deleted: ' + keys);
-    // The live game keeps the old best score and seeds the star total from it.
+    assert.deepStrictEqual(keys, ['bella-v' + n], 'caches: ' + keys);
     assert.strictEqual(await ev(page, () => localStorage.getItem('bella.best')), '77');
     assert.strictEqual(await ev(page, () => window.Core.stars()), 77);
 
-    // Offline: both still load, each from its own cache.
+    // Offline the root still loads.
+    await page.reload({ waitUntil: 'load' });
+    await page.waitForFunction(() => navigator.serviceWorker.controller, { timeout: 5000 });
     await page.setOfflineMode(true);
-    await page.goto(srv.url + 'next/', { waitUntil: 'load' });
-    await page.waitForFunction(() => window.__bella && window.__bella.scene, { timeout: 5000 });
     await page.goto(srv.url, { waitUntil: 'load' });
     await page.waitForFunction(() => window.__bella && window.__bella.scene, { timeout: 5000 });
     assert.strictEqual(await ev(page, () => localStorage.getItem('bella.best')), '77');

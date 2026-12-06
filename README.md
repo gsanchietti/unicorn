@@ -113,7 +113,7 @@ The voice cues use the browser's Italian voice. To use your own recordings, put 
 
 ## Update the offline copy
 
-Phones keep the game files for offline play (`sw.js`). After changing any file, bump `VERSION` in `sw.js` (for example `bella-v4` → `bella-v5`; the preview uses `bella-next-N`), or installed phones keep the old version. They pick up the new one on the next launch after it's online. New files must also be added to `FILES` in `sw.js`.
+Phones keep the game files for offline play (`sw.js`). After changing any file, bump `VERSION` in `sw.js` (for example `bella-v4` → `bella-v5`), or installed phones keep the old version. They pick up the new one on the next launch after it's online. New files must also be added to `FILES` in `sw.js`.
 
 ## Test it
 
@@ -121,11 +121,11 @@ Phones keep the game files for offline play (`sw.js`). After changing any file, 
 cd tests && npm install && npm test    # headless Chrome, a few minutes
 ```
 
-`tests/game.test.js` plays the game and checks the scenes, the street, the bakery, the pond, the house, the painted wall, touch, saving, offline play and that the live game and the preview stay separate (it needs a `main` worktree at `.worktrees/main`, or `MAIN_WORKTREE`). `tests/render.test.js` saves screenshots of every look to `tests/out/` and checks the drawing cost per frame.
+`tests/game.test.js` plays the game and checks the scenes, the street, the bakery, the pond, the house, the painted wall, touch, saving, offline play and that the old `/next/` preview retires and the live game upgrades. `tests/render.test.js` saves screenshots of every look to `tests/out/` and checks the drawing cost per frame.
 
-## Preview the next version
+## Publishing
 
-The new look is developed on branch `town`. `tools/publish-preview.sh <town-worktree> <main-worktree>` copies the game files into `next/` on `main`, so it is playable at https://gsanchietti.github.io/unicorn/next/ next to the live game. The preview has its own offline copy (`bella-next-N` in `sw.js`) and its own home-screen name, "Bella e Bongo (prova)".
+Work is developed on branch `town` and published straight to the live game on `main` (https://gsanchietti.github.io/unicorn/): merge `town` into `main`, bump `VERSION` in `sw.js`, run the tests, push. The old `/next/` preview is retired: `next/` on `main` is a copy of `retired-next/`, which sends visitors (and phones that installed "Bella prova") to the main game and cleans up the old offline copy.
 
 ## Files
 
@@ -156,7 +156,7 @@ The new look is developed on branch `town`. `tools/publish-preview.sh <town-work
 - `assets/fonts/title.woff2`: the start page name, a few letters of Comfortaa Bold (SIL Open Font License, see `assets/fonts/OFL.txt`)
 - `assets/photos/`: photos of the real toys; `assets/*.png`: their cut-outs, used as drawing references
 - `tools/cutout.py`: background removal for new photos
-- `tools/publish-preview.sh`: copies the game files into `next/` on `main`
+- `retired-next/`: the redirect page, retiring worker and manifest that `next/` on `main` is made of
 - `tests/`: the automated tests (`game.test.js`, `render.test.js`, `helpers.js`)
 
 ## License
