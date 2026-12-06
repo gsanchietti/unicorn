@@ -42,10 +42,12 @@ function launch() {
   });
 }
 
-// opts: {w, h, mobile, url}
+// opts: {w, h, mobile, url, init}; init runs in the page before any game script
+// (page.evaluateOnNewDocument), e.g. to stub a browser API.
 async function openGame(browser, opts) {
   const ctx = await browser.createBrowserContext();
   const page = await ctx.newPage();
+  if (opts.init) await page.evaluateOnNewDocument(opts.init);
   const errors = [];
   page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') errors.push('console.' + m.type() + ': ' + m.text()); });
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));

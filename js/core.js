@@ -1,6 +1,7 @@
 /* core.js - shared core for "Bella e Bongo". Classic script: window.Core.
- * Owns the canvas, size/DPR, the rAF loop, pointer input, the mute and home
- * buttons, full screen, the visibility pause, save data and scene switching.
+ * Owns the canvas, size/DPR, the rAF loop, pointer input, the mute, home and
+ * full-screen buttons, full screen, the visibility pause, save data and scene
+ * switching.
  * Places in the game are scenes (js/scenes/*.js) that register here.
  *
  *   Core.W, Core.H, Core.M, Core.DPR  size in CSS px, M = min(W, H), DPR <= 2 (read-only)
@@ -22,6 +23,7 @@
  *                                     once from 'bella.best' ('stella.best') and stored.
  *   Core.addStars(n)                  adds n (> 0) to the total and stores it
  *   Core.goFullscreen()               call from a tap; leaving full screen goes to 'title'
+ *                                     (the play button and #fullscreen call it)
  *   Core.after(sec, fn)               timer for the current scene, cleared on scene change
  *   Core.frameMs() -> number          average render cost in ms over the last 120 frames
  *                                     (also window.__bella.frameMs, for the render test)
@@ -38,6 +40,10 @@
  * send 'up' for every tracked pointer; a scene change sends 'up' to the old scene
  * before exit(), so a scene never keeps a stuck pointer.
  * body.playing is set when the current scene isn't 'title'.
+ * #fullscreen (body.can-fullscreen) shows on every scene while the Fullscreen API
+ * is there (document.fullscreenEnabled, else webkitFullscreenEnabled) and the page
+ * isn't in full screen; a click calls goFullscreen() and keeps the scene. Hidden
+ * on iPhone Safari (no API: "Add to Home Screen" gives full screen there).
  */
 (function () {
   'use strict';
@@ -47,6 +53,7 @@
   var ctx = cv.getContext('2d');
   var muteBtn = document.getElementById('mute');
   var homeBtn = document.getElementById('home');
+  var fsBtn = document.getElementById('fullscreen');
 
   var FADE = 0.4;                 // seconds for each half of a scene change
   var FADE_COLOR = '#f7f1e6';     // the cream wall (Art.PAL.wall), never black
@@ -255,7 +262,17 @@
       if (r && r.catch) r.catch(function () { fsUsed = false; });
     } catch (e) { fsUsed = false; }
   }
+  function fsAvailable() {
+    var d = document, el = d.documentElement;
+    var on = 'fullscreenEnabled' in d ? d.fullscreenEnabled : d.webkitFullscreenEnabled;
+    return !!on && !!(el.requestFullscreen || el.webkitRequestFullscreen);
+  }
+  // #fullscreen shows while full screen is possible and not on
+  function showFsButton() {
+    document.body.classList.toggle('can-fullscreen', fsAvailable() && !fsElement());
+  }
   function onFsChange() {
+    showFsButton();
     // Leaving full screen (back button, Esc) goes back to the start page,
     // or to the home target when the home button closed it.
     if (fsElement() || !fsUsed) return;
@@ -287,6 +304,8 @@
     } else go(to);
   }
   homeBtn.addEventListener('click', pressHome);
+  if (fsBtn) fsBtn.addEventListener('click', function () { snd('init'); goFullscreen(); });
+  try { showFsButton(); } catch (e) { /* no button, no harm */ }
 
   // Offline play and "Add to Home Screen": cache the game files (only over http/https).
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {

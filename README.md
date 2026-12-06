@@ -8,11 +8,12 @@ A gentle browser game for small children. Bella the unicorn and Bongo the teddy 
 
 - Tap the big **play** button on the start page. The game goes full screen and Bella and Bongo are on the street.
 - On the street, **hold the left or right half** of the screen: Bella trots that way. Let go and she stops.
+- **Tap quickly** anywhere in the sky (not on a place or a cloud): Bella jumps with a boing. While one finger holds and she trots, a quick tap with another finger makes her jump on the way.
 - **Tap a place** and Bella walks there:
   - the **sky gate** (the cloud with the ladder and the star sign) opens the star game;
   - the **bakery** (the pink mushroom house with the cake sign) opens: see below;
   - the **pond** (the octopus sign) opens the bubble pond: see below;
-  - the **orange house** opens for hide and seek: see below;
+  - the **orange house** (the sign with a friend peeking over a box) opens for hide and seek: see below;
   - the **garden wall** (the brush sign) opens the painted wall: see below;
   - the **star jar** on the town square jiggles and shows all the stars collected so far, as stars.
 - In the **bakery**, a friend comes in (the husky, then Pagi the dog, the mouse and the lizard) and sits at the counter. A bubble shows the topping they wish for.
@@ -25,7 +26,7 @@ A gentle browser game for small children. Bella the unicorn and Bongo the teddy 
   - Grumpy blue octopuses swim in and pop up out of the water. When a bubble touches one, it flips to its happy red side, giggles ("Preso!") and floats up to the nursery cloud at the top: 1 star each.
   - Nothing can be missed: an octopus that stays blue for 20 seconds flips by itself. Every 10 octopuses: confetti, "Bravissima!" and a rain of stars from the nursery.
   - Lily pads and reeds float by, and now and then the lizard sits on a rock. The house button goes back to the street.
-- In the **house**, five friends (the husky, Pagi, the mouse, the lizard and the red octopus) play hide and seek behind the sofa, the curtains, the basket, the wardrobe, the plant, the table, the armchair and the toy box.
+- In the **house**, five friends (the husky, Pagi, the mouse, the lizard and the red octopus) play hide and seek behind the sofa, the curtains, the basket, the wardrobe, the plant, the table, the armchair and the toy box. The furniture stands in a different order at every visit and every new round.
   - Now and then one friend peeks out: its ears or tail show and its hiding place rustles.
   - **Tap a hiding place**: it wiggles. If a friend hides there (peeking or not), it pops out giggling and runs to stand next to Bella: 1 star. An empty place just wiggles.
   - Be quick: a friend who peeks for a few seconds scurries, giggling, to another hiding place, so you can follow it with your eyes and try again. Nothing is lost. Each friend found in a row makes the next one a little quicker.
@@ -45,6 +46,7 @@ A gentle browser game for small children. Bella the unicorn and Bongo the teddy 
 - At 10, 25, 50 stars, and every 50 after that: confetti, a rainbow and "Bravissima!".
 - After a while (on the street, at the pond and in the star game) the sky turns to sunset and a cozy night with a smiling moon, then back to day. The music changes from a happy tune to a lullaby.
 - The round button at the top right turns the sound on and off. Sound starts after the first tap.
+- The button with four corners (under the sound button on the start page, next to the house button elsewhere) puts the game back in full screen. It shows only when the browser can go full screen and the game isn't full screen already (not on iPhone: see below).
 - Every star also goes into the jar on the street, which keeps the total from all the games. Back on the street after a game, a big jar pops up in the middle of the screen and the new stars drop in one by one and pile up; then it flies back to the town square. Every 10 small stars melt into one big star at the bottom, so the jar never overflows.
 - The house button next to it goes back one step: from the star game, the bakery, the pond, the house or the painted wall to the street, from the street to the start page. Leaving full screen goes back to the start page.
 
@@ -123,7 +125,7 @@ The new look is developed on branch `town`. `tools/publish-preview.sh <town-work
 
 ## Files
 
-- `index.html`, `style.css`: the page, painted-wall texture and the home and mute buttons
+- `index.html`, `style.css`: the page, painted-wall texture and the home, full-screen and mute buttons
 - `js/vendor/matter.min.js`: Matter.js 0.19.0, the physics engine of the star jar (see Third-party)
 - `js/physics.js`: the star jar's world, a springy wobble and a bubble bump
 - `js/art.js`: ink-and-pencil drawings in the style of the bedroom-wall mural (wall, grass and river, stars, clouds, moon, mud, rainbow, bubbles)

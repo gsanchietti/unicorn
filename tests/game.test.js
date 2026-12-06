@@ -1258,7 +1258,7 @@ test('finding all five makes a party and a new round', () => single(async ({ pag
   for (let i = 0; i < 5; i++) await findOne(page);
   assert.strictEqual((await hs(page)).mode, 'party');
   assert.strictEqual(await starTotal(page), s0 + 7);
-  // the party lasts 3 s, then the friends run off and hide (1.2 s)
+  // the party lasts 3 s, then the friends run off and hide (0.7 s)
   await waitFor(page, (r) => window.__bella.house.st.mode === 'seek' && window.__bella.house.st.round === r, 5000, r0 + 1);
   const h = await hs(page);
   assert.strictEqual(h.wait, 5);
@@ -1864,4 +1864,244 @@ test('every game script is cached by the service worker', () => {
   assert.ok(scripts.indexOf('js/art-mural.js') === scripts.indexOf('js/art-house.js') + 1, 'art-mural.js after art-house.js');
   assert.ok(scripts.indexOf('js/scenes/paint.js') === scripts.indexOf('js/scenes/house.js') + 1, 'paint.js after house.js');
   for (const s of scripts) assert.ok(sw.includes("'" + s + "'"), s + ' is in FILES');
+});
+
+// ---------------------------------------------------------------- owner tweaks (2026-12-06)
+// A quick tap jumps on the street, the house sign, shuffled furniture, quicker hiding,
+// the full-screen button.
+
+// A free point in the sky (no place, no backdrop cloud) for a quick tap.
+const freeSkyPoint = (page) => ev(page, () => {
+  const b = window.__bella.street, W = innerWidth, H = innerHeight;
+  const cs = window.Backdrop.cloudsOnScreen(b.st.camX * 0.25), ps = b.places();
+  for (const fy of [0.3, 0.2, 0.35, 0.25])
+    for (const fx of [0.5, 0.6, 0.4, 0.7, 0.3, 0.8]) {
+      const x = fx * W, y = fy * H;
+      if (cs.some((c) => Math.hypot(x - c.x, y - c.y) <= c.r * 1.3)) continue;
+      if (ps.some((p) => Math.hypot(x - p.sx, y - p.sy) <= p.r * 1.3)) continue;
+      return { x, y };
+    }
+  return null;
+});
+// Bella's screen y over `ms` ms, one sample per frame (start it before the tap).
+const sampleHeroY = (page, ms) => ev(page, (ms) => new Promise((done) => {
+  const ys = [], t0 = performance.now();
+  (function tick() {
+    ys.push(window.__bella.street.hero().y);
+    if (performance.now() - t0 < ms) requestAnimationFrame(tick); else done(ys);
+  })();
+}), ms);
+
+each('a quick tap makes Bella jump', async ({ page }) => {
+  await toStreet(page);
+  await camSettled(page);
+  const pt = await freeSkyPoint(page);
+  assert.ok(pt, 'a free point in the sky');
+  const j0 = await ev(page, () => window.__bella.street.st.jumps);
+  const y0 = await ev(page, () => window.__bella.street.hero().y);
+  const ys = sampleHeroY(page, 1100);
+  await hold(page, 50);
+  await page.mouse.click(pt.x, pt.y);
+  const s = await ys;
+  assert.strictEqual(await ev(page, () => window.__bella.street.st.jumps), j0 + 1, 'one jump');
+  const top = Math.min(...s), h = await ev(page, () => window.__bella.street.hero().h);
+  assert.ok(top < y0 - 0.2 * h, 'went up: ' + y0 + ' -> ' + top);
+  assert.ok(Math.abs(s[s.length - 1] - y0) < 1, 'came back down: ' + s[s.length - 1] + ' vs ' + y0);
+  assert.strictEqual(await ev(page, () => window.__bella.street.st.jumpT), 0, 'on the ground');
+});
+
+each('jump while walking', async ({ page }, s) => {
+  await toStreet(page);
+  await ev(page, () => { const b = window.__bella.street; b.st.x = b.worldW() * 0.3; });
+  await camSettled(page);
+  // synthetic pointers: CDP touch events don't lift one finger of two
+  const ptr = (type, id, x, y) => ev(page, (type, id, x, y) => {
+    document.getElementById('game').dispatchEvent(new PointerEvent(type, { pointerId: id, clientX: x, clientY: y, bubbles: true, pointerType: 'touch', isPrimary: id === 61 }));
+  }, type, id, x, y);
+  const a = { x: 0.9 * s.w, y: 0.4 * s.h };
+  await ptr('pointerdown', 61, a.x, a.y);   // finger 1 holds the right half
+  await hold(page, 300);
+  const j0 = await ev(page, () => window.__bella.street.st.jumps);
+  const x0 = (await streetSt(page)).x;
+  const pt = await freeSkyPoint(page);
+  await ptr('pointerdown', 62, pt.x, pt.y); // finger 2 taps quickly
+  await hold(page, 60);
+  await ptr('pointerup', 62, pt.x, pt.y);
+  await hold(page, 50);
+  assert.strictEqual(await ev(page, () => window.__bella.street.st.jumps), j0 + 1, 'one jump');
+  assert.ok(await ev(page, () => window.__bella.street.st.jumpT) > 0, 'in the air');
+  await hold(page, 400);
+  const r = await streetSt(page);
+  assert.ok(r.x > x0, 'still walks right: ' + x0 + ' -> ' + r.x);
+  assert.strictEqual(r.walking, true, 'walking');
+  assert.strictEqual(r.dir, 1, 'still facing right');
+  await ptr('pointerup', 61, a.x, a.y);
+  await hold(page, 300);
+  assert.strictEqual((await streetSt(page)).walking, false, 'stops on release');
+  assert.strictEqual(await ev(page, () => window.__bella.street.st.jumps), j0 + 1, 'the long hold did not jump');
+});
+
+each('a tap on a place still walks there, no jump', async ({ page }) => {
+  await toStreet(page);
+  const g = await gateOnScreen(page);
+  const j0 = await ev(page, () => window.__bella.street.st.jumps);
+  await page.mouse.click(g.sx, g.sy);
+  await hold(page, 50);
+  const r = await ev(page, () => ({ target: window.__bella.street.st.target, jumps: window.__bella.street.st.jumps, scene: window.__bella.scene() }));
+  assert.ok(r.target === 'gate' || r.scene !== 'street', 'walks to the gate: ' + JSON.stringify(r));
+  assert.strictEqual(r.jumps, j0, 'no jump');
+});
+
+each('a long press does not jump', async ({ page }) => {
+  await toStreet(page);
+  await camSettled(page);
+  const pt = await freeSkyPoint(page);
+  const j0 = await ev(page, () => window.__bella.street.st.jumps);
+  await page.mouse.move(pt.x, pt.y);
+  await page.mouse.down();
+  await hold(page, 500);
+  await page.mouse.up();
+  await hold(page, 50);
+  assert.strictEqual(await ev(page, () => window.__bella.street.st.jumps), j0, 'no jump');
+});
+
+test('the house sign is there', () => single(async ({ page }) => {
+  await toStreet(page);
+  const ps = await ev(page, () => window.__bella.street.places());
+  const house = ps.find((p) => p.kind === 'house');
+  assert.strictEqual(house.sign, 'hide');
+  assert.deepStrictEqual(ps.filter((p) => p.sign).map((p) => p.kind + ':' + p.sign).sort(),
+    ['bakery:cake', 'gate:star', 'house:hide', 'pond:octopus', 'wall:brush']);
+}));
+
+test('furniture is shuffled each visit and round', () => single(async ({ page }) => {
+  const layout = () => ev(page, () => window.__bella.house.layout().join(','));
+  await playHouse(page);
+  const seen = [await layout()];
+  const kinds = (await layout()).split(',');
+  assert.strictEqual(kinds.length, 8);
+  assert.strictEqual(new Set(kinds).size, 8, 'every piece once: ' + kinds);
+  for (let i = 0; i < 4; i++) {
+    await ev(page, () => window.__bella.goHome());
+    await waitFor(page, () => window.__bella.scene() === 'street');
+    await hold(page, 600);
+    await ev(page, () => window.__bella.street.enter('house'));
+    await waitFor(page, () => window.__bella.scene() === 'house' && window.__bella.house.st.mode === 'seek', 10000);
+    seen.push(await layout());
+  }
+  assert.ok(new Set(seen).size >= 2, 'at least two orders in 5 visits: ' + seen.join(' | '));
+  // a new round after the party shuffles again
+  await ev(page, () => { window.__bella.house.st.wait = 1e9; });
+  const before = await layout(), r0 = (await hs(page)).round;
+  for (let i = 0; i < 5; i++) await findOne(page);
+  assert.strictEqual((await hs(page)).mode, 'party');
+  await waitFor(page, (r) => window.__bella.house.st.mode === 'seek' && window.__bella.house.st.round === r, 6000, r0 + 1);
+  assert.notStrictEqual(await layout(), before, 'the furniture moved');
+  const spots = await spotsOf(page), M = Math.min(390, 844);
+  assert.strictEqual(spots.filter((q) => q.friend).length, 5, 'all five hide again');
+  for (const q of spots) {
+    assert.ok(q.x - q.r >= 0 && q.x + q.r <= 390 && q.y - q.r >= 0 && q.y + q.r <= 844, 'spot on screen: ' + JSON.stringify(q));
+    assert.ok(2 * q.r >= 0.14 * M - 0.01, 'spot big enough');
+  }
+  await findOne(page);                      // a tap still finds in the new layout
+}));
+
+each('friends hide quicker', async ({ page }) => {
+  // the longest hide phase, in game time (st.mt), from the scene's enter
+  const hideT = ev(page, () => new Promise((done) => {
+    let max = 0, seen = false, n = 0;
+    (function tick() {
+      const b = window.__bella, st = b.house && b.house.st;
+      if (b.scene() === 'house' && st.mode === 'hide') { seen = true; max = Math.max(max, st.mt); }
+      else if (seen && st.mode === 'seek') return done(max);
+      if (++n > 1500) return done(-1);
+      requestAnimationFrame(tick);
+    })();
+  }));
+  await playHouse(page);
+  const t = await hideT;
+  assert.ok(t > 0, 'the hide phase was seen');
+  assert.ok(t <= 0.8, 'hide phase ' + t.toFixed(3) + ' s <= 0.8 s');
+  // a scurry finishes within 0.7 s (game time)
+  const sp = await hiderSpot(page);
+  const run = ev(page, () => new Promise((done) => {
+    const st = window.__bella.house.st;
+    let t0 = -1, n = 0;
+    (function tick() {
+      if (t0 < 0 && st.scurrying === 1) t0 = st.mt;
+      else if (t0 >= 0 && st.scurrying === 0) return done(st.mt - t0);
+      if (++n > 600) return done(-1);
+      requestAnimationFrame(tick);
+    })();
+  }));
+  await ev(page, (id) => { const h = window.__bella.house; h.peek(id); h.st.wait = 0.3; }, sp.id);
+  const r = await run;
+  assert.ok(r > 0, 'the scurry was seen');
+  assert.ok(r <= 0.7, 'scurry ' + r.toFixed(3) + ' s <= 0.7 s');
+});
+
+// The Fullscreen API stubbed: requestFullscreen counts its calls, and the test sets
+// the full-screen element and sends 'fullscreenchange' itself.
+function stubFullscreen() {
+  window.__fs = { calls: 0, el: null };
+  Object.defineProperty(Document.prototype, 'fullscreenEnabled', { configurable: true, get: () => true });
+  Object.defineProperty(Document.prototype, 'fullscreenElement', { configurable: true, get: () => window.__fs.el });
+  Element.prototype.requestFullscreen = function () { window.__fs.calls++; return Promise.resolve(); };
+}
+const fsVisible = (page) => ev(page, () => {
+  const b = document.getElementById('fullscreen');
+  if (!b) return false;
+  const s = getComputedStyle(b), r = b.getBoundingClientRect();
+  return s.display !== 'none' && s.visibility !== 'hidden' && +s.opacity > 0 && r.width >= 44 && r.height >= 44;
+});
+const overlaps = (page, a, b) => ev(page, (a, b) => {
+  const p = document.getElementById(a).getBoundingClientRect(), q = document.getElementById(b).getBoundingClientRect();
+  return p.left < q.right && q.left < p.right && p.top < q.bottom && q.top < p.bottom;
+}, a, b);
+
+for (const s of SIZES) {
+  test('the full-screen button shows and enters full screen [' + s.name + ']', async () => {
+    const g = await openGame(browser, { w: s.w, h: s.h, url: server.url, init: stubFullscreen });
+    const { page } = g;
+    try {
+      assert.strictEqual(await ev(page, () => document.getElementById('fullscreen').getAttribute('aria-label')), 'Schermo intero');
+      assert.strictEqual(await fsVisible(page), true, 'visible on the start page');
+      assert.strictEqual(await overlaps(page, 'fullscreen', 'mute'), false, 'clear of #mute');
+      await page.click('#fullscreen');
+      await hold(page, 500);
+      assert.strictEqual(await ev(page, () => window.__fs.calls), 1, 'requestFullscreen called');
+      assert.strictEqual(await scene(page), 'title', 'still on the start page');
+      await tapPlay(page);                  // play asks for full screen too
+      await waitFor(page, () => window.__bella.scene() === 'street');
+      await hold(page, 600);
+      const c0 = await ev(page, () => window.__fs.calls);
+      assert.strictEqual(await fsVisible(page), true, 'visible on the street');
+      assert.strictEqual(await overlaps(page, 'fullscreen', 'home'), false, 'clear of #home');
+      assert.strictEqual(await overlaps(page, 'fullscreen', 'mute'), false, 'clear of #mute');
+      await page.click('#fullscreen');
+      await hold(page, 500);
+      assert.strictEqual(await ev(page, () => window.__fs.calls), c0 + 1, 'requestFullscreen called again');
+      assert.strictEqual(await scene(page), 'street', 'still on the street');
+      await ev(page, () => { window.__fs.el = document.documentElement; document.dispatchEvent(new Event('fullscreenchange')); });
+      await hold(page, 100);
+      assert.strictEqual(await fsVisible(page), false, 'hidden in full screen');
+      assert.strictEqual(await scene(page), 'street', 'entering full screen keeps the scene');
+      // leaving full screen still goes to the start page, and the button comes back
+      await ev(page, () => { window.__fs.el = null; document.dispatchEvent(new Event('fullscreenchange')); });
+      await waitFor(page, () => window.__bella.scene() === 'title', 3000);
+      assert.strictEqual(await fsVisible(page), true, 'back after leaving full screen');
+      assert.deepStrictEqual(g.errors, []);
+    } finally { await g.ctx.close(); }
+  });
+}
+
+test('no full-screen button without the Fullscreen API', async () => {
+  const g = await openGame(browser, {
+    w: 390, h: 844, url: server.url,
+    init: () => { Object.defineProperty(Document.prototype, 'fullscreenEnabled', { configurable: true, get: () => false }); }
+  });
+  try {
+    assert.strictEqual(await fsVisible(g.page), false, 'hidden');
+    assert.deepStrictEqual(g.errors, []);
+  } finally { await g.ctx.close(); }
 });

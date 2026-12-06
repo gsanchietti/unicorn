@@ -7,11 +7,17 @@
  *   bakery  (cake sign)            -> a door chime and the bakery
  *   square  (the star jar)         -> the jar jiggles, the total rises over it as stars
  *   pond    (octopus sign)         -> a bubble and the bubble pond
- *   house   (the orange house)     -> a wiggle, a door chime and hide and seek inside
+ *   house   (peek-a-boo sign)      -> a wiggle, a door chime and hide and seek inside
  *   wall    (brush sign)           -> a sparkle, "Dipingiamo!" and the painted wall
  * A tap on a place cancels any hold walk; a new hold cancels the walk to a place.
  * A finger down on a far cloud in the upper half of the sky squishes it (a boing,
  * Backdrop.squish); a place under the finger wins, and the finger still holds.
+ * A quick tap (down to up within TAP.t s, moving less than TAP.move M) that is not
+ * on a place nor on a cloud makes Bella jump: an arc JUMP.h x her height high (half
+ * with reduced motion) over JUMP.t s, galloping in the air (pose.run 1), a 'boing'
+ * on the way up, a soft squash and a clip-clop on landing. No new jump in the air.
+ * A second finger's quick tap jumps while the first one holds and walks: a finger
+ * younger than TAP.t s only steers when no older finger holds.
  *
  * Life, nothing to tap: the fox's balloons sway, the clothesline flaps, Pagi sits
  * by the house (a Town sprite, not a Friends one) and breathes while the bee flies
@@ -42,14 +48,16 @@
  * Uses window.Art, window.Town (js/art-town.js), window.Phys, window.Characters,
  * window.Backdrop; audio only through Core.snd ('clipClop', 'say' 'andiamo',
  * 'star', 'door', 'bubble', 'clink' when a dropped star first lands, 'jarPop',
- * 'boing' for a cloud, 'sparkle' and 'say' 'dipingiamo' at the wall).
+ * 'boing' for a cloud and a jump, 'sparkle' and 'say' 'dipingiamo' at the wall).
  *
  * Debug hook window.__bella.street:
- *   st          {x, camX, target, walking, dir, jarShow, jiggle, jarPop} (world x of
- *               Bella, camera left edge, target place kind or null, ..., seconds left
- *               of the after-game jar pop-up)
- *   places()    [{kind, x, sx, sy, r}]: world x, screen center and radius of each
- *               place's tap target
+ *   st          {x, camX, target, walking, dir, jarShow, jiggle, jarPop, jumpT, jumps}
+ *               (world x of Bella, camera left edge, target place kind or null, ...,
+ *               seconds left of the after-game jar pop-up, seconds into the jump (0 on
+ *               the ground), jumps so far)
+ *   places()    [{kind, x, sx, sy, r, sign}]: world x, screen center and radius of each
+ *               place's tap target, its sign picture (or undefined)
+ *   hero()      {x, y, h}: Bella's box on screen now (center, height), the jump included
  *   worldW()    the street's width in CSS px
  *   enter(kind) same as a tap on that place
  *   pop()       {x, y, h, s} of the after-game jar now (its middle, height and
@@ -79,7 +87,7 @@
   var PLACES = [
     { kind: 'square', f: 0.10, tap: [0, 0.22] },                 // the jar is the target
     { kind: 'gate', f: 0.26, tap: [0.2, 0.22], sign: 'star', side: 1 },
-    { kind: 'house', f: 0.42, tap: [0.3, 0.28] },
+    { kind: 'house', f: 0.42, tap: [0.3, 0.28], sign: 'hide', side: -1 },   // left: Pagi sits on the right
     { kind: 'wall', f: 0.58, tap: [0.5, 0.28], sign: 'brush', side: 1 },
     { kind: 'bakery', f: 0.74, tap: [0.3, 0.28], sign: 'cake', side: 1 },
     { kind: 'pond', f: 0.90, tap: [0.5, 0.26], sign: 'octopus', side: -1 }
@@ -109,6 +117,10 @@
   var POP_MIN = 3, POP_MAX = 5, POP_SETTLE = 1.2, POP_OUT = 0.6, DROP_MAX = 60;
   var GAMES = { stars: 1, bakery: 1, pond: 1, house: 1, paint: 1 };
   var FOOT = 1050;          // rig y of Bella's hooves at rest (Characters.H = 1100)
+  // The jump: a quick tap (at most TAP.t s, moving less than TAP.move M) makes an arc
+  // JUMP.h x Bella's height high over JUMP.t s, then a JUMP.squash s landing squash.
+  var TAP = { t: 0.25, move: 0.03 };
+  var JUMP = { t: 0.6, h: 0.55, squash: 0.2 };
 
   // L: size-dependent layout, set by resize()
   var L = { ww: 1, gy: 0, u: 1, heroH: 1, speed: 1, ppu: 1 };
@@ -116,10 +128,10 @@
   function groundY() { return H - Math.max(H * 0.14, M * 0.16); }
 
   // ------------------------------------------------------------------- state
-  var st = { x: 0, camX: 0, target: null, walking: false, dir: 1, jarShow: 0, jiggle: 0, jarPop: 0 };
+  var st = { x: 0, camX: 0, target: null, walking: false, dir: 1, jarShow: 0, jiggle: 0, jarPop: 0, jumpT: 0, jumps: 0 };
   var pose = { t: 0, run: 0, walk: 0, stride: 0, wave: 0, happy: 0, look: 0, glow: 0.5, face: undefined };
-  var t = 0, nightK = 0, total = 0, entering = false, lastHalf = 0;
-  var holds = new Map();    // pointer id -> {x, cancelled}
+  var t = 0, nightK = 0, total = 0, entering = false, lastHalf = 0, walkK = 0, squashT = 0;
+  var holds = new Map();    // pointer id -> {x, cancelled, x0, y0, t0, far, tap}
   var sparks = [];          // {x, y, vy, life, max} in world coords
   var placeFx = PLACES.map(function () { return { near: 0, wig: 0 }; });
   var S = {};
@@ -163,11 +175,17 @@
   }
 
   function heroScale() { return L.heroH / CHR.H; }
+  // how high Bella is off the ground now, in px (the jump's arc)
+  function jumpUp() {
+    if (st.jumpT <= 0) return 0;
+    var p = clamp(st.jumpT / JUMP.t, 0, 1);
+    return 4 * p * (1 - p) * JUMP.h * L.heroH * (reduced ? 0.5 : 1);
+  }
   // Bella's box on screen as drawn here ({x, y, h}: center and height), the
   // shape the start page passes to the next scene
   function heroBox() {
     var k = heroScale();
-    return { x: st.x - st.camX, y: L.gy - (FOOT - CHR.H / 2) * k, h: L.heroH };
+    return { x: st.x - st.camX, y: L.gy - jumpUp() - (FOOT - CHR.H / 2) * k, h: L.heroH };
   }
   function camGoal() { return clamp(st.x - W / 2, 0, L.ww - W); }
 
@@ -177,37 +195,58 @@
     st.target = PLACES[i].kind;
     holds.forEach(function (h) { h.cancelled = true; });
   }
+  // The latest finger wins, but a finger that may still be a quick tap (younger than
+  // TAP.t s) steers only when no older finger holds: a second finger's jump tap
+  // doesn't turn Bella around.
   function holdDir() {
-    var d = 0;
-    holds.forEach(function (h) { if (!h.cancelled) d = h.x < W / 2 ? -1 : 1; });   // the latest finger wins
-    return d;
+    var d = 0, young = 0, now = performance.now();
+    holds.forEach(function (h) {
+      if (h.cancelled) return;
+      var dir = h.x < W / 2 ? -1 : 1;
+      if (now - h.t0 >= TAP.t * 1000) d = dir; else young = dir;
+    });
+    return d || young;
+  }
+  function jump() {
+    if (st.jumpT > 0) return;               // no new jump in the air
+    st.jumpT = 1e-4; st.jumps++; squashT = 0;
+    snd('boing');
   }
   // A finger down on a far cloud in the sky (the upper half, above the street)
   // squishes it with a boing. It is still a hold like any other: walking is unchanged.
   function cloudTap(x, y) {
-    if (y > Math.min(H / 2, L.gy)) return;
+    if (y > Math.min(H / 2, L.gy)) return false;
     var cs = Backdrop.cloudsOnScreen(st.camX * 0.25), best = null, bd = Infinity;
     for (var k = 0; k < cs.length; k++) {
       var d = Math.hypot(x - cs[k].x, y - cs[k].y) / cs[k].r;
       if (d <= 1 && d < bd) { bd = d; best = cs[k]; }
     }
-    if (!best) return;
+    if (!best) return false;
     Backdrop.squish(best.i);
     snd('boing');
+    return true;
   }
   function pointer(type, p) {
+    var h;
     if (type === 'down') {
-      var i = placeAt(p.x, p.y);
-      if (i >= 0) { walkTo(i); holds.set(p.id, { x: p.x, cancelled: true }); }
+      var i = placeAt(p.x, p.y), now = performance.now();
+      if (i >= 0) { walkTo(i); holds.set(p.id, { x: p.x, cancelled: true, t0: now, tap: false }); }
       else {
-        cloudTap(p.x, p.y);
-        st.target = null; holds.set(p.id, { x: p.x, cancelled: false });
+        var cloud = cloudTap(p.x, p.y);
+        st.target = null;
+        holds.set(p.id, { x: p.x, cancelled: false, x0: p.x, y0: p.y, t0: now, far: 0, tap: !cloud });
       }
     } else if (type === 'move') {
-      var h = holds.get(p.id);
-      if (h) h.x = p.x;
+      h = holds.get(p.id);
+      if (h) {
+        h.x = p.x;
+        if (h.tap) h.far = Math.max(h.far, Math.hypot(p.x - h.x0, p.y - h.y0));
+      }
     } else if (type === 'up') {
+      h = holds.get(p.id);
       holds.delete(p.id);
+      if (h && h.tap && !h.cancelled && performance.now() - h.t0 <= TAP.t * 1000 &&
+        Math.max(h.far, Math.hypot(p.x - h.x0, p.y - h.y0)) < TAP.move * M) jump();
     }
   }
 
@@ -350,11 +389,20 @@
     st.x = clamp(st.x, lo, hi);
     var moved = Math.abs(st.x - x0);
     st.walking = moved > 0.01;
-    pose.walk = ease(pose.walk, st.walking ? 1 : 0, dt * 6);
-    if (pose.walk < 0.005) pose.walk = 0;
+    walkK = ease(walkK, st.walking ? 1 : 0, dt * 6);
+    if (walkK < 0.005) walkK = 0;
     pose.stride += moved / (L.heroH * 0.9);
+    var air = 0;
+    if (st.jumpT > 0) {
+      st.jumpT += dt;
+      if (st.jumpT >= JUMP.t) { st.jumpT = 0; squashT = JUMP.squash; snd('clipClop'); }
+      else air = clamp(Math.sin(Math.PI * st.jumpT / JUMP.t) * 3, 0, 1);
+    } else squashT = Math.max(0, squashT - dt);
+    // in the air: the gallop's stretched leap instead of the walk
+    pose.run = air;
+    pose.walk = walkK * (1 - air);
     var half = Math.floor(pose.stride * 2);
-    if (half !== lastHalf) { lastHalf = half; snd('clipClop'); }
+    if (half !== lastHalf) { lastHalf = half; if (!air) snd('clipClop'); }
 
     st.camX = clamp(ease(st.camX, camGoal(), dt * 4), 0, L.ww - W);
     st.jiggle = Math.max(0, st.jiggle - dt / 0.8);
@@ -458,9 +506,11 @@
     }
   }
   function drawHero(g) {
-    var k = heroScale(), x = st.x - st.camX;
+    var k = heroScale(), x = st.x - st.camX, sq = 0;
+    if (squashT > 0) sq = Math.sin(Math.PI * squashT / JUMP.squash) * (reduced ? 0.03 : 0.06);
     g.save();
-    g.translate(x, L.gy);
+    g.translate(x, L.gy - jumpUp());
+    if (sq) g.scale(1 + sq, 1 - sq);         // the soft landing, around the hooves
     g.scale(st.dir * k, k);
     g.translate(-CHR.W / 2, -FOOT);
     CHR.draw(g, pose, L.ppu);
@@ -585,7 +635,8 @@
         : from === 'paint' ? standX(place('wall')) : START_F * L.ww;
       st.dir = 1; st.target = null; st.walking = false; st.jarShow = 0; st.jiggle = 0; st.jarPop = 0; popOn = false;
       st.camX = camGoal();
-      pose.walk = 0;
+      pose.walk = 0; pose.run = 0; walkK = 0;
+      st.jumpT = 0; squashT = 0;
       entering = false;
       holds.clear();
       sparks.length = 0;
@@ -595,7 +646,8 @@
     },
     exit: function () {
       holds.clear();
-      st.target = null; st.walking = false; pose.walk = 0;
+      st.target = null; st.walking = false; pose.walk = 0; pose.run = 0; walkK = 0;
+      st.jumpT = 0; squashT = 0;
     },
     update: function (dt) { sync(); update(dt); },
     render: function (g) { sync(); render(g); },
@@ -610,9 +662,10 @@
       sync();
       return PLACES.map(function (p, i) {
         var tg = target(i);
-        return { kind: p.kind, x: placeX(i), sx: tg.x, sy: tg.y, r: tg.r };
+        return { kind: p.kind, x: placeX(i), sx: tg.x, sy: tg.y, r: tg.r, sign: p.sign };
       });
     },
+    hero: function () { sync(); return heroBox(); },
     worldW: function () { return L.ww; },
     enter: function (kind) { walkTo(place(kind)); },
     pop: function () { sync(); return popOn ? popBox() : null; },
