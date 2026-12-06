@@ -34,7 +34,7 @@ const CALLS = `(() => {
   const S = window.Sound, out = [];
   const run = (n, f) => { try { f(); } catch (e) { out.push(n + ': ' + e.message); } };
   ['setPlace', 'clipClop', 'door', 'ding', 'squish', 'plop', 'bell', 'munch', 'pop', 'flip', 'giggle', 'boing', 'clink', 'jarPop', 'rustle', 'scurry', 'brush', 'wipe', 'pour', 'crack', 'stir', 'thump'].forEach((n) => { if (typeof S[n] !== 'function') out.push('missing ' + n); });
-  run('setPlace', () => { S.setPlace('street'); S.setPlace('bakery'); S.setPlace('stars'); S.setPlace('pond'); S.setPlace('house'); S.setPlace('paint'); S.setPlace('bogus'); S.setPlace(); });
+  run('setPlace', () => { S.setPlace('street'); S.setPlace('bakery'); S.setPlace('stars'); S.setPlace('pond'); S.setPlace('house'); S.setPlace('paint'); S.setPlace('xmas'); S.setPlace('bogus'); S.setPlace(); });
   run('clipClop', () => { for (let i = 0; i < 6; i++) S.clipClop(); });
   run('door', () => { S.door(); });
   run('bakery sfx', () => { S.ding(); S.squish(); S.squish(); S.plop(); S.bell(); S.munch(); S.munch(); });
@@ -434,6 +434,43 @@ test('kitchen synth voices render quiet and click-free; stir is rate limited', a
       try { Sound.pour(); Sound.crack(); Sound.stir(); Sound.thump(); Sound.pour(1, 2); } catch (e) { out.push(e.message); }
       return out;
     }), []);
+    assert.deepStrictEqual(errors, []);
+  } finally { await ctx.close(); }
+});
+
+
+test('xmas: at least 2 songs, setPlace picks one, never the same twice, songs render click-free', async () => {
+  const { page, errors, ctx } = await open();
+  try {
+    const r = await page.evaluate(async () => {
+      const out = { count: Sound._songCount('xmas'), len: Sound._songs.xmas.length, picks: [], thrown: [] };
+      try { for (let i = 0; i < 14; i++) { Sound.setPlace('street'); Sound.setPlace('xmas'); out.picks.push(Sound._want()); } } catch (e) { out.thrown.push(e.message); }
+      out.render = [];
+      for (const song of Sound._songs.xmas) {
+        const bar = song.step * 8, len = bar * 2 + 1.2;
+        const oc = new OfflineAudioContext(1, Math.ceil(44100 * len), 44100);
+        const g = oc.createGain(); g.connect(oc.destination);
+        for (let sl = 0; sl < 16; sl++) song.fn(oc, g, 0.01 + sl * song.step, sl, 0);
+        const buf = await Promise.race([oc.startRendering(), new Promise((r) => setTimeout(() => r(null), 6000))]);
+        if (!buf) { out.render.push('timeout'); continue; }
+        const d = buf.getChannelData(0); let p = 0;
+        for (let i = 0; i < d.length; i++) p = Math.max(p, Math.abs(d[i]));
+        out.render.push({ peak: p, first: Math.abs(d[0]), last: Math.abs(d[d.length - 1]) });
+      }
+      return out;
+    });
+    assert.ok(r.count >= 2 && r.count === r.len, 'xmas songs: ' + r.count);
+    assert.deepStrictEqual(r.thrown, []);
+    for (const w of r.picks) { assert.strictEqual(w.key, 'xmas'); assert.ok(w.idx >= 0 && w.idx < r.count); }
+    for (let i = 1; i < r.picks.length; i++) assert.notStrictEqual(r.picks[i].idx, r.picks[i - 1].idx);
+    for (const x of r.render) {
+      if (x === 'timeout') continue;
+      assert.ok(x.peak > 0.01 && x.peak < 0.8, 'xmas song peak ' + x.peak);
+      assert.ok(x.first < 0.01 && x.last < 0.01, 'xmas song clicks');
+    }
+    await page.evaluate(() => { Sound.setPlace('xmas'); Sound.init(); });
+    assert.strictEqual(await page.evaluate(() => Sound._song()), 'xmas');
+    await page.evaluate(() => Sound.setMood('night'));
     assert.deepStrictEqual(errors, []);
   } finally { await ctx.close(); }
 });
