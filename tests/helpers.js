@@ -59,6 +59,17 @@ async function openGame(browser, opts) {
   await page.setViewport({ width: opts.w, height: opts.h, deviceScaleFactor: 2, hasTouch: true, isMobile: opts.mobile !== false });
   await page.goto(opts.url, { waitUntil: 'load' });
   await page.waitForFunction(() => window.__bella && window.__bella.scene, { timeout: 3000 });
+  // Closing a context while the service worker still caches the game files made
+  // the NEXT createBrowserContext fail ("Session with given id not found"), so
+  // close waits for the worker (at most 3 s) first, as render.test.js does.
+  const close = ctx.close.bind(ctx);
+  ctx.close = async () => {
+    await page.evaluate(() => Promise.race([
+      navigator.serviceWorker ? navigator.serviceWorker.ready : null,
+      new Promise((r) => setTimeout(r, 3000))
+    ])).catch(() => {});
+    return close();
+  };
   return { page, errors, ctx };
 }
 
