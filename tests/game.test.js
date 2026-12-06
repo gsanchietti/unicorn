@@ -2,7 +2,7 @@
 const { test, before, after } = require('node:test');
 const assert = require('node:assert');
 const path = require('path');
-const { startServer, launch, openGame, scene, tapPlay, playStars, playBakery, playPond, playHouse, hold } = require('./helpers');
+const { startServer, launch, openGame, scene, tapPlay, playStars, playBakery, bakeCake, playPond, playHouse, hold } = require('./helpers');
 
 const SIZES = [{ name: 'portrait', w: 390, h: 844 }, { name: 'landscape', w: 844, h: 390 }];
 let server, browser;
@@ -738,8 +738,9 @@ const bk = (page) => ev(page, () => {
   const s = window.__bella.bakery.st;
   return {
     mode: s.mode, friend: s.friend, wish: s.wish, shape: s.shape, tool: s.tool,
-    toppings: s.toppings.map((q) => [q.k, q.x, q.y]), creamDabs: s.creamDabs,
-    served: s.served, enters: s.enters, saved: s.saved
+    toppings: s.toppings.map((q) => [q.k, q.x, q.y]), tops: s.toppings.map((q) => q.tier), creamDabs: s.creamDabs,
+    served: s.served, enters: s.enters, saved: s.saved, tiers: s.tiers, recipeDone: s.recipeDone,
+    stir: s.stir, ovenReady: s.ovenReady, tier: s.tier, tierDabs: s.tierDabs.slice(), hint: s.hint
   };
 });
 const starTotal = (page) => ev(page, () => window.Core.stars());
@@ -755,10 +756,30 @@ async function tapButton(page, id) {
   assert.ok(b, 'button ' + id + ' is shown');
   await page.mouse.click(b.x, b.y);
 }
-async function toDecorate(page, shape) {
+async function toDecorate(page, n) {
   await playBakery(page);
-  await tapButton(page, 'shape:' + shape);
-  await waitFor(page, () => window.__bella.bakery.st.mode === 'decorate', 8000);
+  await bakeCake(page, n);
+}
+const kitchen = (page) => ev(page, () => window.__bella.bakery.kitchenRects());
+const tierRects = (page) => ev(page, () => window.__bella.bakery.tierRects());
+const mid = (r) => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
+async function tapShelf(page, kind) {
+  const b = await ev(page, (k) => window.__bella.bakery.buttons().find((q) => q.id === 'shelf:' + k), kind);
+  assert.ok(b, 'shelf:' + kind + ' is shown');
+  await page.mouse.click(b.x, b.y);
+}
+// tiers: n tapped, through the recipe and the stir, until the bowl waits to pour
+async function toPour(page, n) {
+  await playBakery(page);
+  await tapButton(page, 'tiers:' + n);
+  await waitFor(page, () => window.__bella.bakery.st.mode === 'recipe');
+  for (const k of ['flour', 'sugar', 'egg', 'egg', 'milk', 'butter']) await tapShelf(page, k);
+  await waitFor(page, () => window.__bella.bakery.st.mode === 'stir');
+  const c = mid((await kitchen(page)).bowl);
+  await page.mouse.move(c.x, c.y);
+  await page.mouse.down();
+  await waitFor(page, () => window.__bella.bakery.st.mode === 'pour', 12000);
+  await page.mouse.up();
 }
 // a finger drag in n steps, from (x0, y0) to (x1, y1)
 async function drag(page, x0, y0, x1, y1, n) {
@@ -783,7 +804,7 @@ each('the bakery door opens the bakery', async ({ page }) => {
 });
 
 test('pick a cake, decorate it, give it, get stars', () => single(async ({ page }) => {
-  await toDecorate(page, 'round');
+  await toDecorate(page, 2);
   const r = await cakeRect(page);
   const d0 = (await bk(page)).creamDabs;
   await drag(page, r.x + r.w * 0.1, r.y + r.h * 0.35, r.x + r.w * 0.9, r.y + r.h * 0.4, 12);
@@ -800,10 +821,12 @@ test('pick a cake, decorate it, give it, get stars', () => single(async ({ page 
   const cakes = JSON.parse(await ev(page, () => localStorage.getItem('bella.cakes')));
   assert.strictEqual(cakes.length, 1);
   assert.strictEqual(cakes[0].s, 'round');
+  assert.strictEqual(cakes[0].n, 2);
+  assert.strictEqual(cakes[0].tiers.length, 2);
 }));
 
 each('tap the friend serves the cake', async ({ page }) => {
-  await toDecorate(page, 'round');
+  await toDecorate(page, 1);
   const s0 = await starTotal(page), n0 = (await bk(page)).served;
   await clickRect(page, await friendRect(page));
   await nextFriend(page, n0 + 1);
@@ -813,7 +836,7 @@ each('tap the friend serves the cake', async ({ page }) => {
 });
 
 each('the give button sits by the friend and is big', async ({ page }, s) => {
-  await toDecorate(page, 'round');
+  await toDecorate(page, 3);
   const o = await ev(page, () => ({ b: window.__bella.bakery.buttons(), f: window.__bella.bakery.friendRect(), c: window.__bella.bakery.cakeRect(), M: Math.min(innerWidth, innerHeight) }));
   const g = o.b.find((q) => q.id === 'serve');
   assert.ok(g, 'serve is shown');
@@ -830,13 +853,13 @@ each('the give button sits by the friend and is big', async ({ page }, s) => {
 });
 
 each('tapping the friend only serves while decorating', async ({ page }) => {
-  await playBakery(page);                   // in pick
+  await playBakery(page);                   // in tiers
   const n0 = (await bk(page)).served;
   const fz = await friendRect(page);
   assert.ok(fz, 'friendRect shown');
   await clickRect(page, fz);
   await hold(page, 300);
-  assert.strictEqual((await bk(page)).mode, 'pick');
+  assert.strictEqual((await bk(page)).mode, 'tiers');
   assert.strictEqual((await bk(page)).served, n0);
 });
 
@@ -850,12 +873,12 @@ test('tapping the friend while it arrives does nothing', () => single(async ({ p
   await page.mouse.click(Math.min(fz.x + fz.w / 2, 380), fz.y + fz.h / 2);
   await hold(page, 200);
   const b = await bk(page);
-  assert.ok(b.mode === 'arrive' || b.mode === 'pick', 'mode ' + b.mode);
+  assert.ok(b.mode === 'arrive' || b.mode === 'tiers', 'mode ' + b.mode);
   assert.strictEqual(b.served, 0);
 }));
 
 test('a cream drag onto the friend does not serve', () => single(async ({ page }) => {
-  await toDecorate(page, 'round');
+  await toDecorate(page, 1);
   const r = await cakeRect(page), f = await friendRect(page);
   await drag(page, r.x + r.w / 2, r.y + r.h / 2, f.x + f.w / 2, f.y + f.h / 2, 10);
   await hold(page, 300);
@@ -863,7 +886,7 @@ test('a cream drag onto the friend does not serve', () => single(async ({ page }
 }));
 
 each('the hint shows after a pause', async ({ page }) => {
-  await toDecorate(page, 'round');
+  await toDecorate(page, 1);
   const r = await cakeRect(page);
   await tapButton(page, 'top:star');
   await page.mouse.click(r.x + r.w / 2, r.y + r.h / 2);
@@ -875,7 +898,7 @@ each('the hint shows after a pause', async ({ page }) => {
 });
 
 each('a plain cake is loved too', async ({ page }) => {
-  await toDecorate(page, 'tall');
+  await toDecorate(page, 2);
   const s0 = await starTotal(page);
   await tapButton(page, 'serve');
   await nextFriend(page, 1);
@@ -883,7 +906,7 @@ each('a plain cake is loved too', async ({ page }) => {
 });
 
 each('taps during serving give stars once', async ({ page }, s) => {
-  await toDecorate(page, 'heart');
+  await toDecorate(page, 1);
   const s0 = await starTotal(page), n0 = (await bk(page)).served;
   await tapButton(page, 'serve');
   // through serve (1.5 s) and eat (3.5 s); below the #home and #mute buttons
@@ -901,7 +924,7 @@ each('taps during serving give stars once', async ({ page }, s) => {
 });
 
 test('long decorating stays within budget', () => single(async ({ page }) => {
-  await toDecorate(page, 'round');
+  await toDecorate(page, 1);
   const r = await cakeRect(page);
   await tapButton(page, 'top:sprinkles');
   for (let i = 0; i < 200; i++) {
@@ -925,7 +948,7 @@ test('long decorating stays within budget', () => single(async ({ page }) => {
 }));
 
 each('home mid-cake goes to the street door and back starts fresh', async ({ page }) => {
-  await toDecorate(page, 'round');
+  await toDecorate(page, 1);
   const r = await cakeRect(page);
   await tapButton(page, 'top:star');
   await page.mouse.click(r.x + r.w / 2, r.y + r.h / 2);
@@ -940,14 +963,14 @@ each('home mid-cake goes to the street door and back starts fresh', async ({ pag
   await ev(page, () => window.__bella.street.enter('bakery'));
   await waitFor(page, () => window.__bella.scene() === 'bakery', 10000);
   const b = await bk(page);
-  assert.ok(b.mode === 'arrive' || b.mode === 'pick', 'mode ' + b.mode);
+  assert.ok(b.mode === 'arrive' || b.mode === 'tiers', 'mode ' + b.mode);
   assert.strictEqual(b.toppings.length, 0);
   assert.strictEqual(b.enters, 2);
   assert.strictEqual(await starTotal(page), s0);
 });
 
 test('resize while decorating keeps the cake', () => single(async ({ page }) => {
-  await toDecorate(page, 'heart');
+  await toDecorate(page, 1);
   const r = await cakeRect(page);
   await tapButton(page, 'top:strawberry');
   for (const [fx, fy] of [[0.5, 0.45], [0.38, 0.4], [0.62, 0.5]]) await page.mouse.click(r.x + r.w * fx, r.y + r.h * fy);
@@ -981,8 +1004,7 @@ each('corrupt cakes in storage are ignored', async ({ page }) => {
   await reload();
   await playBakery(page);
   assert.strictEqual((await bk(page)).saved, 6);
-  await tapButton(page, 'shape:round');
-  await waitFor(page, () => window.__bella.bakery.st.mode === 'decorate', 8000);
+  await bakeCake(page, 1);
   await tapButton(page, 'serve');
   await nextFriend(page, 1);
   assert.strictEqual(await ev(page, () => JSON.parse(localStorage.getItem('bella.cakes')).length), 6);
@@ -995,6 +1017,280 @@ each('home from the bakery lands at its door', async ({ page }) => {
   const s = await streetSt(page), door = await bakeryDoor(page);
   assert.ok(Math.abs(s.x - door.x) < 0.05 * s.ww, 'x ' + s.x + ' door ' + door.x);
 });
+
+// ---------------------------------------------------------------- the bakery kitchen
+// Review focus of the bakery recipe plan: the recipe in order, stirring, the oven that
+// waits, cream that stays on its tier, old saved cakes.
+
+each('pick tiers, follow the recipe, stir, pour, bake, stack', async ({ page }) => {
+  await playBakery(page);
+  const tb = (await ev(page, () => window.__bella.bakery.buttons())).map((b) => b.id);
+  assert.deepStrictEqual(tb, ['tiers:1', 'tiers:2', 'tiers:3']);
+  const M = await ev(page, () => Math.min(innerWidth, innerHeight));
+  (await ev(page, () => window.__bella.bakery.buttons())).forEach((b) => assert.ok(2 * b.r >= 0.12 * M - 0.5, b.id + ' big: ' + b.r));
+  await tapButton(page, 'tiers:3');
+  await waitFor(page, () => window.__bella.bakery.st.mode === 'recipe');
+  assert.strictEqual((await bk(page)).tiers, 3);
+  const shelf = (await ev(page, () => window.__bella.bakery.buttons())).map((b) => b.id);
+  assert.deepStrictEqual(shelf, ['shelf:flour', 'shelf:sugar', 'shelf:egg', 'shelf:milk', 'shelf:butter']);
+  (await ev(page, () => window.__bella.bakery.buttons())).forEach((b) => assert.ok(2 * b.r >= 0.12 * M - 0.5, b.id + ' big: ' + b.r));
+  const kr = await kitchen(page);
+  assert.ok(kr.bowl && kr.oven && kr.shelf.flour && kr.shelf.butter, 'kitchen rects');
+  let n = 0;
+  for (const k of ['flour', 'sugar', 'egg', 'egg', 'milk', 'butter']) {
+    await tapShelf(page, k);
+    n++;
+    assert.strictEqual((await bk(page)).recipeDone, n, 'after ' + k);
+  }
+  await waitFor(page, () => window.__bella.bakery.st.mode === 'stir');
+  const c = mid((await kitchen(page)).bowl), r = (await kitchen(page)).bowl.w * 0.3;
+  await page.mouse.move(c.x + r, c.y);
+  await page.mouse.down();
+  for (let i = 1; i <= 24; i++) await page.mouse.move(c.x + r * Math.cos(i * Math.PI / 6), c.y + r * Math.sin(i * Math.PI / 6));
+  const half = (await bk(page)).stir;
+  assert.ok(half > 0.5 || (await bk(page)).mode !== 'stir', 'two quick turns stir a lot: ' + half);
+  for (let i = 25; i <= 120 && (await bk(page)).mode === 'stir'; i++) await page.mouse.move(c.x + r * Math.cos(i * Math.PI / 6), c.y + r * Math.sin(i * Math.PI / 6));
+  await page.mouse.up();
+  await waitFor(page, () => window.__bella.bakery.st.mode === 'pour');
+  assert.strictEqual((await bk(page)).stir, 1);
+  const bw = (await kitchen(page)).bowl;
+  await clickRect(page, bw);
+  await waitFor(page, () => window.__bella.bakery.st.mode === 'bake', 5000);
+  assert.strictEqual((await bk(page)).ovenReady, false);
+  await waitFor(page, () => window.__bella.bakery.st.ovenReady, 8000);
+  await clickRect(page, (await kitchen(page)).oven);
+  await waitFor(page, () => window.__bella.bakery.st.mode === 'stack', 3000);
+  await waitFor(page, () => window.__bella.bakery.st.mode === 'decorate', 6000);
+  const tr = await tierRects(page);
+  assert.strictEqual(tr.length, 3);
+  assert.ok(tr[0].w > tr[1].w && tr[1].w > tr[2].w, 'biggest at the bottom');
+  assert.ok(tr[0].y > tr[1].y && tr[1].y > tr[2].y, 'stacked up');
+});
+
+each('wrong and rapid ingredient taps keep the recipe in order', async ({ page }) => {
+  await playBakery(page);
+  await tapButton(page, 'tiers:2');
+  await waitFor(page, () => window.__bella.bakery.st.mode === 'recipe');
+  const s0 = await starTotal(page);
+  for (const k of ['butter', 'milk', 'egg', 'sugar', 'butter', 'butter']) await tapShelf(page, k);
+  assert.strictEqual((await bk(page)).recipeDone, 0, 'wrong taps add nothing');
+  assert.strictEqual(await ev(page, () => window.Kitchen.next()), 'flour');
+  // rapid: each ingredient twice or more, without waiting for the flight to the bowl
+  const tapFast = async (k, times) => { for (let i = 0; i < times; i++) await tapShelf(page, k); };
+  await tapFast('flour', 3);
+  assert.strictEqual((await bk(page)).recipeDone, 1);
+  await tapFast('sugar', 2);
+  assert.strictEqual((await bk(page)).recipeDone, 2);
+  await tapFast('egg', 4);
+  assert.strictEqual((await bk(page)).recipeDone, 4, 'the egg takes two taps, no more');
+  await tapFast('flour', 2);
+  assert.strictEqual((await bk(page)).recipeDone, 4);
+  await tapFast('milk', 3);
+  const butter = await ev(page, () => window.__bella.bakery.buttons().find((q) => q.id === 'shelf:butter'));
+  await tapFast('butter', 3);
+  assert.strictEqual((await bk(page)).recipeDone, 6);
+  await waitFor(page, () => window.__bella.bakery.st.mode === 'stir');
+  assert.deepStrictEqual(await ev(page, () => window.__bella.bakery.buttons()), [], 'the shelf has gone');
+  for (let i = 0; i < 2; i++) await page.mouse.click(butter.x, butter.y);
+  assert.strictEqual((await bk(page)).recipeDone, 6);
+  assert.strictEqual(await starTotal(page), s0, 'no stars taken or given');
+});
+
+each('holding still in stir still finishes', async ({ page }) => {
+  await playBakery(page);
+  await tapButton(page, 'tiers:1');
+  await waitFor(page, () => window.__bella.bakery.st.mode === 'recipe');
+  for (const k of ['flour', 'sugar', 'egg', 'egg', 'milk', 'butter']) await tapShelf(page, k);
+  await waitFor(page, () => window.__bella.bakery.st.mode === 'stir');
+  const c = mid((await kitchen(page)).bowl);
+  for (let i = 0; i < 3; i++) { await page.mouse.click(c.x, c.y); await hold(page, 80); }
+  const tapped = (await bk(page)).stir;
+  assert.ok(tapped > 0 && tapped < 0.5, 'taps count a little: ' + tapped);
+  const t0 = Date.now();
+  await page.mouse.move(c.x, c.y);
+  await page.mouse.down();
+  await waitFor(page, () => window.__bella.bakery.st.mode === 'pour', 9000);
+  await page.mouse.up();
+  const s = (Date.now() - t0) / 1000;
+  assert.ok(s <= 8.5, 'held still: done in ' + s.toFixed(1) + ' s');
+});
+
+each('a finger held from the butter tap stirs', async ({ page }) => {
+  await playBakery(page);
+  await tapButton(page, 'tiers:1');
+  await waitFor(page, () => window.__bella.bakery.st.mode === 'recipe');
+  for (const k of ['flour', 'sugar', 'egg', 'egg', 'milk']) await tapShelf(page, k);
+  const b = await ev(page, () => window.__bella.bakery.buttons().find((q) => q.id === 'shelf:butter'));
+  await page.mouse.move(b.x, b.y);
+  await page.mouse.down();                  // tap the butter and keep holding
+  await waitFor(page, () => window.__bella.bakery.st.mode === 'stir', 5000);
+  await hold(page, 1500);
+  const s = (await bk(page)).stir;
+  assert.ok(s > 0.1, 'the held finger stirs: ' + s);
+  await waitFor(page, () => window.__bella.bakery.st.mode === 'pour', 9000);
+  await page.mouse.up();
+});
+
+each('the recipe card starts hidden after leaving mid-recipe', async ({ page }) => {
+  await playBakery(page);
+  await tapButton(page, 'tiers:2');
+  await waitFor(page, () => window.__bella.bakery.st.mode === 'recipe');
+  await hold(page, 600);                    // the card is down
+  await ev(page, () => window.__bella.goHome());
+  await waitFor(page, () => window.__bella.scene() === 'street');
+  await hold(page, 600);
+  await ev(page, () => window.__bella.street.enter('bakery'));
+  await waitFor(page, () => window.__bella.scene() === 'bakery' && window.__bella.bakery.st.mode === 'arrive', 10000);
+  assert.strictEqual(await ev(page, () => window.Kitchen.card()), 0);
+});
+
+each('the oven waits and never burns', async ({ page }) => {
+  await toPour(page, 2);
+  const s0 = await starTotal(page);
+  await clickRect(page, (await kitchen(page)).bowl);
+  await waitFor(page, () => window.__bella.bakery.st.mode === 'bake' && window.__bella.bakery.st.ovenReady, 9000);
+  await hold(page, 15000);
+  const b = await bk(page);
+  assert.strictEqual(b.mode, 'bake');
+  assert.strictEqual(b.ovenReady, true);
+  assert.strictEqual(b.hint, true, 'the tap hint shows over the oven');
+  assert.strictEqual(await starTotal(page), s0);
+  await ev(page, () => window.__bella.goHome());
+  await waitFor(page, () => window.__bella.scene() === 'street');
+  await hold(page, 600);
+  await ev(page, () => window.__bella.street.enter('bakery'));
+  await waitFor(page, () => window.__bella.scene() === 'bakery' && window.__bella.bakery.st.mode === 'tiers', 10000);
+  const f = await bk(page);
+  assert.strictEqual(f.recipeDone, 0);
+  assert.strictEqual(f.ovenReady, false);
+  assert.strictEqual(f.stir, 0);
+  assert.strictEqual(await starTotal(page), s0);
+});
+
+each('a cream stroke stays on its tier', async ({ page }) => {
+  await toDecorate(page, 3);
+  const tr = await tierRects(page);
+  const a = mid(tr[0]), z = mid(tr[2]);
+  const d0 = (await bk(page)).tierDabs;
+  assert.deepStrictEqual(d0, [0, 0, 0]);
+  await page.mouse.move(a.x, tr[0].y + tr[0].h * 0.7);
+  await page.mouse.down();
+  assert.strictEqual((await bk(page)).tier, 0);
+  for (let i = 1; i <= 12; i++) await page.mouse.move(a.x + (z.x - a.x) * i / 12, tr[0].y + tr[0].h * 0.7 + (z.y - tr[0].y - tr[0].h * 0.7) * i / 12);
+  assert.strictEqual((await bk(page)).tier, 0, 'still on the bottom tier over the top one');
+  await page.mouse.up();
+  const d1 = (await bk(page)).tierDabs;
+  assert.ok(d1[0] > 0, 'cream on tier 0');
+  assert.strictEqual(d1[1], 0);
+  assert.strictEqual(d1[2], 0);
+  // a topping where tier 1's front rim overlaps tier 0's top goes to tier 1, the one in front
+  await tapButton(page, 'top:star');
+  const r1 = (await tierRects(page))[1];
+  const bx = r1.x + r1.w / 2, by = r1.y + r1.h * 0.86;
+  assert.ok(by >= tr[0].y && by <= tr[0].y + tr[0].h, 'the point is inside both boxes');
+  await page.mouse.click(bx, by);
+  assert.deepStrictEqual((await bk(page)).tops, [1]);
+  await page.mouse.click(z.x, z.y);
+  assert.deepStrictEqual((await bk(page)).tops, [1, 2]);
+  // the cap of 80 is for the whole cake
+  for (let i = 0; i < 90; i++) {
+    const r = tr[i % 3], p = mid(r);
+    await page.mouse.click(p.x + r.w * 0.15 * Math.sin(i), p.y);
+  }
+  const tops = (await bk(page)).tops;
+  assert.strictEqual(tops.length, 80);
+  [0, 1, 2].forEach((k) => assert.ok(tops.includes(k), 'toppings on tier ' + k));
+});
+
+each('old and corrupt saved cakes', async ({ page }) => {
+  const reload = async () => {
+    await page.reload({ waitUntil: 'load' });
+    await page.waitForFunction(() => window.__bella && window.__bella.scene, { timeout: 3000 });
+  };
+  await ev(page, () => localStorage.setItem('bella.cakes', JSON.stringify([
+    { s: 'tall', c: 'pink', t: [['star', 0.5, 0.4]] },                     // old: a 1-tier cake
+    { s: 'heart', c: '', t: [['candle', 0.3, 0.3], ['nope', 0.2, 0.2]] },  // old, one junk topping
+    { n: 3, s: 'round', tiers: [{ c: 'mint', t: [['flower', 0.4, 0.5]] }, { c: 'choc', t: [] }, { c: '', t: [['star', 0.5, 0.5]] }] },
+    null, 7, 'cake', { n: 9, s: 'round', tiers: [] }, { n: 2, s: 'round', tiers: 'x' }, { n: 2, s: 'cube', tiers: [{}, {}] },
+    { n: 2, s: 'round', tiers: [{ c: 'pink', t: [] }] }
+  ])));
+  await reload();
+  await playBakery(page);
+  assert.strictEqual((await bk(page)).saved, 3, 'two old cakes and one new one');
+  await bakeCake(page, 1);
+  await tapButton(page, 'serve');
+  await nextFriend(page, 1);
+  const cakes = JSON.parse(await ev(page, () => localStorage.getItem('bella.cakes')));
+  assert.strictEqual(cakes.length, 4);
+  cakes.forEach((ck) => {
+    assert.ok(ck.n >= 1 && ck.n <= 3 && ck.tiers.length === ck.n, JSON.stringify(ck));
+    assert.ok(['round', 'heart'].includes(ck.s), ck.s);
+  });
+  assert.deepStrictEqual(cakes[0].tiers[0].t, [['star', 0.5, 0.4]]);
+  assert.deepStrictEqual(cakes[1].tiers[0].t, [['candle', 0.3, 0.3]]);
+  assert.strictEqual(cakes[1].s, 'heart');
+  assert.strictEqual(cakes[3].n, 1);
+  assert.strictEqual(cakes[3].s, 'heart', 'a 1-tier cake is a heart');
+});
+
+each('a 3-tier cake with the wish on any tier gives 5 stars', async ({ page }) => {
+  await toDecorate(page, 3);
+  const wish = (await bk(page)).wish, top = mid((await tierRects(page))[2]);
+  await tapButton(page, 'top:' + wish);
+  await page.mouse.click(top.x, top.y);
+  assert.deepStrictEqual((await bk(page)).tops, [2]);
+  const s0 = await starTotal(page);
+  await tapButton(page, 'serve');
+  await nextFriend(page, 1);
+  assert.strictEqual(await starTotal(page) - s0, 5);
+  const cakes = JSON.parse(await ev(page, () => localStorage.getItem('bella.cakes')));
+  assert.strictEqual(cakes[0].n, 3);
+  assert.strictEqual(cakes[0].tiers[2].t[0][0], wish);
+});
+
+each('a plain 1-tier cake gives 3', async ({ page }) => {
+  await toDecorate(page, 1);
+  assert.strictEqual((await tierRects(page)).length, 1);
+  assert.strictEqual((await bk(page)).shape, 'heart');
+  const s0 = await starTotal(page);
+  await tapButton(page, 'serve');
+  await nextFriend(page, 1);
+  assert.strictEqual(await starTotal(page) - s0, 3);
+});
+
+test('the whole cake fits in about 90 s with quick taps', () => single(async ({ page }) => {
+  await playBakery(page);                   // the friend has sat down
+  const t0 = await ev(page, () => performance.now());
+  const btn = async (id) => (await ev(page, (id) => window.__bella.bakery.buttons().find((q) => q.id === id), id));
+  const tap = async (b) => { assert.ok(b, 'shown'); await page.mouse.click(b.x, b.y); await hold(page, 250); };
+  const until = async (fn, ms) => waitFor(page, fn, ms || 15000);
+  await tap(await btn('tiers:2'));
+  await until(() => window.__bella.bakery.st.mode === 'recipe');
+  for (const k of ['flour', 'sugar', 'egg', 'egg', 'milk', 'butter']) await tap(await btn('shelf:' + k));
+  await until(() => window.__bella.bakery.st.mode === 'stir');
+  const c = mid((await kitchen(page)).bowl), r = (await kitchen(page)).bowl.w * 0.3;
+  await page.mouse.move(c.x + r, c.y);
+  await page.mouse.down();
+  for (let i = 1; (await bk(page)).mode === 'stir' && i < 400; i++) {
+    await page.mouse.move(c.x + r * Math.cos(i * Math.PI / 8), c.y + r * Math.sin(i * Math.PI / 8));
+    await hold(page, 30);
+  }
+  await page.mouse.up();
+  await until(() => window.__bella.bakery.st.mode === 'pour');
+  await clickRect(page, (await kitchen(page)).bowl);
+  await until(() => window.__bella.bakery.st.ovenReady);
+  await clickRect(page, (await kitchen(page)).oven);
+  await until(() => window.__bella.bakery.st.mode === 'decorate');
+  const tr = await tierRects(page);
+  for (const t of tr) await drag(page, t.x + t.w * 0.2, t.y + t.h * 0.5, t.x + t.w * 0.8, t.y + t.h * 0.5, 8);
+  await tap(await btn('top:' + (await bk(page)).wish));
+  await page.mouse.click(mid(tr[1]).x, mid(tr[1]).y);
+  await tap(await btn('serve'));
+  const s = (await ev(page, () => performance.now()) - t0) / 1000;
+  console.log('a quick 2-tier cake, sitting to serving:', s.toFixed(1), 's');
+  assert.strictEqual((await bk(page)).mode, 'serve');
+  assert.ok(s < 90, 'took ' + s.toFixed(1) + ' s');
+}));
 
 // ---------------------------------------------------------------- the bubble pond
 const pd = (page) => ev(page, () => {
@@ -1424,7 +1720,7 @@ test('friend sizes stay right across scenes', () => single(async ({ page }) => {
     await waitFor(page, ready, 10000);
   };
   await back();
-  await go('bakery', () => window.__bella.scene() === 'bakery' && window.__bella.bakery.st.mode === 'pick');
+  await go('bakery', () => window.__bella.scene() === 'bakery' && window.__bella.bakery.st.mode === 'tiers');
   assert.ok(near(await ev(page, () => window.__bella.bakery.friendH()), 0.34 * u), 'bakery friends 0.34 u');
   await back();
   await go('house', () => window.__bella.scene() === 'house' && window.__bella.house.st.mode === 'seek');
@@ -1443,17 +1739,47 @@ test('friend sizes stay right across scenes', () => single(async ({ page }) => {
 // its own service worker and cache, and the preview must not touch the live save data.
 // The test builds that site in a temp folder (the game at the root, next/ by publish-preview.sh).
 
-test('live game and preview stay separate', async () => {
-  // Build what main will serve: the game at the root (the live game) and a copy
-  // in next/ (the preview), both with the same sw.js, which picks its cache
-  // series from its scope: 'bella-v<N>' at the root, 'bella-next-<N>' in next/.
-  const fs = require('fs'), os = require('os'), cp = require('child_process');
+test('the old preview retires and the live game upgrades', async () => {
+  // The old site: the game at the root and a preview copy in next/, both with
+  // the OLD worker (from git HEAD~ of this change: scope picks the cache
+  // series). A phone has the old live cache 'bella-v4', the old preview, and a
+  // saved best score. Then main is swapped for the new site: the new sw.js at
+  // the root and next/ = retired-next/.
+  const fs = require('fs'), os = require('os');
   const ROOT = path.resolve(__dirname, '..');
   const site = fs.mkdtempSync(path.join(os.tmpdir(), 'bella-site-'));
-  for (const f of ['index.html', 'style.css', 'manifest.webmanifest', 'sw.js', 'js', 'assets/icons', 'assets/fonts']) {
+  const GAME = ['index.html', 'style.css', 'manifest.webmanifest', 'js', 'assets/icons', 'assets/fonts'];
+  const OLD_SW = `'use strict';
+var VERSION = 12;
+var PREVIEW = self.registration.scope.indexOf('/next/') !== -1;
+var PREFIX = PREVIEW ? 'bella-next-' : 'bella-v';
+var CACHE = PREFIX + VERSION;
+var FILES = __FILES__;
+self.addEventListener('install', function (e) {
+  e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(FILES); }).then(function () { return self.skipWaiting(); }));
+});
+self.addEventListener('activate', function (e) {
+  e.waitUntil(caches.keys().then(function (keys) {
+    return Promise.all(keys.filter(function (k) {
+      return k !== CACHE && k.indexOf(PREFIX) === 0 && (PREVIEW || k.indexOf('bella-next-') !== 0);
+    }).map(function (k) { return caches.delete(k); }));
+  }).then(function () { return self.clients.claim(); }));
+});
+self.addEventListener('fetch', function (e) {
+  if (e.request.method !== 'GET') return;
+  if (!PREVIEW && new URL(e.request.url).pathname.indexOf('/next/') !== -1) return;
+  e.respondWith(caches.open(CACHE).then(function (c) { return c.match(e.request, { ignoreSearch: true }); })
+    .then(function (hit) { return hit || fetch(e.request); }));
+});
+`;
+  const files = JSON.stringify(eval(/var FILES = (\[[^\]]*\])/.exec(fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8'))[1]));
+  const oldSw = OLD_SW.replace('__FILES__', files);
+  for (const f of GAME) {
     fs.cpSync(path.join(ROOT, f), path.join(site, f), { recursive: true });
+    fs.cpSync(path.join(ROOT, f), path.join(site, 'next', f), { recursive: true });
   }
-  cp.execFileSync('sh', [path.join(ROOT, 'tools/publish-preview.sh'), ROOT, site]);
+  fs.writeFileSync(path.join(site, 'sw.js'), oldSw);
+  fs.writeFileSync(path.join(site, 'next', 'sw.js'), oldSw);
   const n = /VERSION = (\d+)/.exec(fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8'))[1];
   const srv = await startServer(site);
   const ctx = await browser.createBrowserContext();
@@ -1462,39 +1788,43 @@ test('live game and preview stay separate', async () => {
   page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') errors.push('console.' + m.type() + ': ' + m.text()); });
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
   await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
-  const controlled = async () => {
-    await ev(page, () => navigator.serviceWorker.ready.then(() => true));
-    await page.reload({ waitUntil: 'load' });
-    await page.waitForFunction(() => window.__bella && window.__bella.scene && navigator.serviceWorker.controller, { timeout: 5000 });
-  };
-  const swUrl = () => ev(page, () => navigator.serviceWorker.controller.scriptURL);
+  const ready = () => ev(page, () => navigator.serviceWorker.ready.then(() => true));
   try {
-    // A phone that had the old live game: its cache is 'bella-v4', and the best score is saved.
+    // The old phone: live game, old caches, best score, then the old preview.
     await page.goto(srv.url, { waitUntil: 'load' });
+    await ready();
     await ev(page, () => caches.open('bella-v4').then(() => localStorage.setItem('bella.best', '77')));
-
-    // The preview first (its cache must survive the live worker's cleanup later).
     await page.goto(srv.url + 'next/', { waitUntil: 'load' });
-    await controlled();
-    assert.ok((await swUrl()).endsWith('/next/sw.js'), 'preview sw: ' + await swUrl());
+    await ready();
+    const before = await ev(page, () => caches.keys());
+    assert.ok(before.includes('bella-v12') && before.includes('bella-next-12'), 'old caches: ' + before);
 
-    // The live game at /: the new game, its own worker and cache; the old cache is gone.
-    await page.goto(srv.url, { waitUntil: 'load' });
-    await controlled();
-    assert.ok(!(await swUrl()).includes('/next/'), 'live sw: ' + await swUrl());
-    assert.strictEqual(await ev(page, () => typeof window.Core), 'object', 'the live game is the new game');
-    await waitFor(page, () => caches.keys().then((k) => k.indexOf('bella-v4') === -1), 5000);
+    // Swap in the new site.
+    fs.cpSync(path.join(ROOT, 'sw.js'), path.join(site, 'sw.js'));
+    fs.rmSync(path.join(site, 'next'), { recursive: true, force: true });
+    fs.cpSync(path.join(ROOT, 'retired-next'), path.join(site, 'next'), { recursive: true });
+
+    // The old preview URL ends on the main game.
+    await page.goto(srv.url + 'next/', { waitUntil: 'load' });
+    await page.waitForFunction(() => location.pathname.indexOf('/next/') === -1, { timeout: 10000 });
+    await page.waitForFunction(() => window.__bella && window.__bella.scene, { timeout: 10000 });
+    assert.strictEqual(new URL(page.url()).pathname, '/', 'ended at ' + page.url());
+    assert.strictEqual(await ev(page, () => typeof window.Core), 'object');
+
+    // The /next/ worker goes away; the preview caches too.
+    await waitFor(page, () => navigator.serviceWorker.getRegistrations().then((r) => !r.some((x) => x.scope.indexOf('/next/') !== -1)), 10000);
+    // The root worker upgrades to the new cache, older ones are deleted.
+    await ready();
+    await waitFor(page, (n) => caches.keys().then((k) => k.length === 1 && k[0] === 'bella-v' + n), 10000, n);
     const keys = await ev(page, () => caches.keys());
-    assert.ok(keys.includes('bella-v' + n) && keys.includes('bella-next-' + n), 'caches: ' + keys);
-    assert.ok(!keys.includes('bella-v4'), 'old live cache deleted: ' + keys);
-    // The live game keeps the old best score and seeds the star total from it.
+    assert.deepStrictEqual(keys, ['bella-v' + n], 'caches: ' + keys);
     assert.strictEqual(await ev(page, () => localStorage.getItem('bella.best')), '77');
     assert.strictEqual(await ev(page, () => window.Core.stars()), 77);
 
-    // Offline: both still load, each from its own cache.
+    // Offline the root still loads.
+    await page.reload({ waitUntil: 'load' });
+    await page.waitForFunction(() => navigator.serviceWorker.controller, { timeout: 5000 });
     await page.setOfflineMode(true);
-    await page.goto(srv.url + 'next/', { waitUntil: 'load' });
-    await page.waitForFunction(() => window.__bella && window.__bella.scene, { timeout: 5000 });
     await page.goto(srv.url, { waitUntil: 'load' });
     await page.waitForFunction(() => window.__bella && window.__bella.scene, { timeout: 5000 });
     assert.strictEqual(await ev(page, () => localStorage.getItem('bella.best')), '77');
@@ -1999,6 +2329,49 @@ each('a long press does not jump', async ({ page }) => {
   await hold(page, 50);
   assert.strictEqual(await ev(page, () => window.__bella.street.st.jumps), j0, 'no jump');
 });
+
+// Christmas: only in December (window.__bellaMonth is the tests' month). The house
+// gets the tree and the fireplace and asks for the 'xmas' music; hide and seek goes on.
+for (const s of SIZES) {
+  test('Christmas shows only in December [' + s.name + ']', async () => {
+    for (const month of [11, 5]) {
+      const dec = month === 11;
+      const g = await openGame(browser, { w: s.w, h: s.h, url: server.url, init: 'window.__bellaMonth = ' + month + ';' });
+      try {
+        const page = g.page;
+        assert.strictEqual(await ev(page, () => window.Core.xmas()), dec, 'Core.xmas() in month ' + month);
+        await playHouse(page);
+        assert.strictEqual(await ev(page, () => window.__bella.house.music()), dec ? 'xmas' : 'house');
+        const x = await ev(page, () => window.__bella.house.xmas());
+        if (!dec) assert.strictEqual(x, null, 'no Christmas in June');
+        else {
+          // the tree and the fireplace: on screen, below every hiding place, clear of the buttons
+          const spots = await spotsOf(page), b = x.box;
+          assert.ok(b.x >= 0 && b.x + b.w <= s.w && b.y + b.h <= s.h, 'decor on screen ' + JSON.stringify(b));
+          for (const sp of spots) assert.ok(b.y >= sp.y + sp.r - 1, 'decor below spot ' + sp.kind + ': ' + b.y + ' < ' + (sp.y + sp.r));
+          assert.ok(b.y > 100, 'decor clear of the top buttons');
+          assert.ok(x.lights >= 6 && x.fire.w > 10 && x.fire.h > 10, 'fire and lights ' + JSON.stringify(x));
+          assert.ok(x.fire.x >= b.x && x.fire.x + x.fire.w <= b.x + b.w && x.fire.y >= b.y, 'the fire is in the box');
+        }
+        // hide and seek still works: every place can be tapped, a friend is found, one star
+        await ev(page, () => { window.__bella.house.st.wait = 1e9; });
+        const stars0 = await starTotal(page);
+        const empty = (await spotsOf(page)).find((q) => !q.friend);
+        await page.mouse.click(empty.x, empty.y);
+        await waitFor(page, (id) => window.__bella.house.spots()[id].wig > 0, 2000, empty.id);
+        await findOne(page);
+        await findOne(page);
+        assert.strictEqual(await starTotal(page), stars0 + 2);
+        await frames(page, 30);               // the fire and the lights run
+        // back on the street (its December look) and home again: nothing breaks
+        await ev(page, () => window.__bella.goHome());
+        await waitFor(page, () => window.__bella.scene() === 'street');
+        await hold(page, 600);
+        assert.deepStrictEqual(g.errors, [], 'month ' + month);
+      } finally { await g.ctx.close(); }
+    }
+  });
+}
 
 test('the house sign is there', () => single(async ({ page }) => {
   await toStreet(page);

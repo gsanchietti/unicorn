@@ -4,9 +4,9 @@
  * except the optional recorded voice cues assets/sounds/<key>.mp3.
  *
  * Public API: window.Sound = { init, isMuted, setMuted, toggleMute, star,
- *   bubble, boing, splat, fanfare, sparkle, clipClop, door, ding, squish, clink, jarPop, plop, rustle, scurry, brush, wipe,
+ *   bubble, boing, splat, fanfare, sparkle, clipClop, door, ding, squish, clink, jarPop, plop, rustle, scurry, brush, wipe, pour, crack, stir, thump,
  *   bell, munch, pop, flip, giggle, say, setMood, getMood, setPlace, suspend, resume }
- *   setPlace('street'|'bakery'|'pond'|'house'|'paint'|'stars') picks the DAY song of a place; setMood('day'|
+ *   setPlace('street'|'bakery'|'pond'|'house'|'paint'|'xmas'|'stars') picks the DAY song of a place; setMood('day'|
  *   'night') still switches to the shared lullaby. Both crossfade at a bar line.
  *
  * Graph:   sfxBus ----\
@@ -553,6 +553,57 @@
     tone(ctx, dest, t, { f: 1040, f2: 600, glide: 0.06, peak: 0.05, attack: 0.005, dur: 0.1 });
     bell(ctx, dest, t + 0.04, pent(8) * 2, 0.06, 0.3);
   };
+  /** Soft powdery pour, ~0.5 s: a swell of low-passed noise that thins out, with a faint grainy shimmer. */
+  Synth.pour = function (ctx, dest, t) {
+    var src = ctx.createBufferSource(), bp = ctx.createBiquadFilter(), lp = ctx.createBiquadFilter(), g = ctx.createGain();
+    src.buffer = noiseBuffer(ctx);
+    bp.type = 'bandpass'; bp.Q.value = 0.7;
+    bp.frequency.setValueAtTime(1500, t);
+    bp.frequency.exponentialRampToValueAtTime(2600, t + 0.5);
+    lp.type = 'lowpass'; lp.frequency.value = 3200;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(0.14, t + 0.12);
+    g.gain.linearRampToValueAtTime(0.1, t + 0.35);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.52);
+    src.connect(bp); bp.connect(lp); lp.connect(g); g.connect(dest);
+    src.start(t, Math.random() * 0.5); src.stop(t + 0.55);
+    for (var i = 0; i < 3; i++) {   // tiny soft grains landing
+      tone(ctx, dest, t + 0.1 + i * 0.12, { f: 1400 + Math.random() * 500, f2: 900, glide: 0.04, peak: 0.02, attack: 0.01, dur: 0.06, lp: 2500 });
+    }
+  };
+  /** Gentle egg crack, ~0.2 s: two tiny soft ticks and a hollow low-passed tap. */
+  Synth.crack = function (ctx, dest, t) {
+    tick(ctx, dest, t, 0.09);
+    tick(ctx, dest, t + 0.045, 0.06);
+    tone(ctx, dest, t, { f: 300, f2: 190, glide: 0.1, peak: 0.1, attack: 0.008, dur: 0.15, lp: 1500 });
+    tone(ctx, dest, t + 0.07, { f: 700, f2: 480, glide: 0.06, peak: 0.04, attack: 0.008, dur: 0.1, lp: 1800 });
+  };
+  /** Soft stirring swish, ~0.3 s: band-passed noise that swells and sweeps up then down. */
+  Synth.stir = function (ctx, dest, t) {
+    var src = ctx.createBufferSource(), bp = ctx.createBiquadFilter(), g = ctx.createGain();
+    src.buffer = noiseBuffer(ctx);
+    bp.type = 'bandpass'; bp.Q.value = 1.1;
+    bp.frequency.setValueAtTime(700, t);
+    bp.frequency.exponentialRampToValueAtTime(1800, t + 0.15);
+    bp.frequency.exponentialRampToValueAtTime(900, t + 0.3);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(0.13, t + 0.12);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.3);
+    src.connect(bp); bp.connect(g); g.connect(dest);
+    src.start(t, Math.random() * 0.5); src.stop(t + 0.32);
+  };
+  /** Soft cushioned stack, ~0.25 s: a muffled low thud with a puff of low-passed noise. */
+  Synth.thump = function (ctx, dest, t) {
+    tone(ctx, dest, t, { f: 190, f2: 100, glide: 0.12, peak: 0.28, attack: 0.012, dur: 0.22, lp: 700 });
+    var src = ctx.createBufferSource(), lp = ctx.createBiquadFilter(), g = ctx.createGain();
+    src.buffer = noiseBuffer(ctx);
+    lp.type = 'lowpass'; lp.frequency.value = 600; lp.Q.value = 0.7;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(0.1, t + 0.015);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.15);
+    src.connect(lp); lp.connect(g); g.connect(dest);
+    src.start(t, Math.random() * 0.5); src.stop(t + 0.17);
+  };
   /** Shop bell: two bright bell strikes, a fifth apart (~1.2 s). */
   Synth.shopBell = function (ctx, dest, t) {
     bell(ctx, dest, t, pent(8) * 2, 0.2, 0.9);             // G6
@@ -777,6 +828,55 @@
     };
   }
 
+  // ---- XMAS songs (the house in December): cozy and gentle. A celesta-like bell tune over
+  // soft sleigh bells on the off-beats and one warm plucked bass note per half bar. Song 0 is
+  // the chorus of "Jingle Bells" (J. Pierpont, 1857) and song 1 "Deck the Halls" (Welsh
+  // tune, 1700s): both public domain. Song 2 is an original tune from the seeded melody maker.
+  // Their notes are semitones from C4 (S.abs); generated songs use the pentatonic ladder.
+  var XMAS_BPM = 104;
+  var JB = [[4,_,4,_,4,_,_,_], [4,_,4,_,4,_,_,_], [4,_,7,_,0,_,_,2], [4,_,_,_,_,_,_,_],
+            [5,_,5,_,5,_,_,5], [5,_,4,_,4,_,4,4], [4,_,2,_,2,_,4,_], [2,_,_,_,7,_,_,_]];
+  var JB_SONG = { abs: true, m: JB.concat(JB.slice(0, 7), [[0,_,_,_,_,_,_,_]]).map(function (r) {
+      return r.map(function (x) { return x < 0 ? x : x + 12; }); }),
+    r: [-12, -12, -12, -12, -19, -12, -17, -17,  -12, -12, -12, -12, -19, -12, -17, -12] };
+  var DH = [[7,_,_,5,4,_,2,_], [0,_,2,_,4,_,0,_], [2,4,5,_,2,_,_,_], [4,_,_,2,0,_,_,_],
+            [7,_,_,5,4,_,2,_], [0,_,2,_,4,_,0,_], [2,4,5,_,2,_,_,_], [4,_,_,2,0,_,_,_]];
+  var DH_SONG = { abs: true, m: DH.concat(DH).map(function (r) { return r.map(function (x) { return x < 0 ? x : x + 12; }); }),
+    r: [-12, -12, -17, -12, -12, -19, -17, -12,  -12, -12, -17, -12, -12, -19, -17, -12] };
+
+  /** A soft sleigh-bell jingle: a quick burst of high-passed noise with two tiny silvery tones. */
+  function jingle(ctx, dest, t, peak) {
+    var src = ctx.createBufferSource(), hp = ctx.createBiquadFilter(), g = ctx.createGain();
+    src.buffer = noiseBuffer(ctx);
+    hp.type = 'highpass'; hp.frequency.value = 5500;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(peak, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
+    src.connect(hp); hp.connect(g); g.connect(dest);
+    src.start(t, Math.random() * 0.5); src.stop(t + 0.18);
+    tone(ctx, dest, t, { f: 4200, peak: peak * 0.3, attack: 0.005, dur: 0.14, lp: 6000 });
+    tone(ctx, dest, t + 0.02, { f: 5600, peak: peak * 0.2, attack: 0.005, dur: 0.1, lp: 6500 });
+  }
+  /** One eighth-note slot (0..127) of a 16-bar Christmas song. */
+  function xmasFn(S) { var STEP = S.step, tr = S.tr, M = S.m, R = S.r.map(function (x) { return x + tr; });
+   return function (ctx, dest, t, slot, pass) {
+    var bar = Math.floor(slot / 8), step = slot % 8;
+    var m = M[bar][step];
+    if (m >= 0) {
+      var f = semis(tr + (S.abs ? m : LADDER_SEMI(m)));
+      bell(ctx, dest, t, f, (step % 4 === 0) ? 0.32 : 0.26, 0.8);
+      if (pass % 2 === 1 && step % 4 === 0) bell(ctx, dest, t, f * 2, 0.05, 0.5);   // a little sparkle on the repeat
+    }
+    if (step === 0 || step === 4)                                   // warm plucked bass, twice a bar
+      tone(ctx, dest, t, { type: 'triangle', f: semis(R[bar] + (step === 4 ? 7 : 0)), peak: 0.3, attack: 0.01, dur: STEP * 3, lp: 700 });
+    if (step === 2 || step === 6) {                                 // soft chord pluck on the off-beat
+      pluck(ctx, dest, t, semis(R[bar] + 24), 0.05);
+      pluck(ctx, dest, t, semis(R[bar] + 28), 0.035);
+    }
+    if (step % 2 === 1) jingle(ctx, dest, t, step === 3 || step === 7 ? 0.05 : 0.035);   // sleigh bells
+   };
+  }
+
   Synth.nightSlot = nightFn({ m: MELODY, alt3: MELODY_ALT_BAR3, pads: PADS, step: EIGHTH, tr: 0 });
   Synth.musicSlot = Synth.nightSlot;   // backwards-compatible name
   Synth.daySlot = dayFn({ m: DAY_MELODY, r: DAY_ROOT, step: DEIGHTH, tr: 0 });
@@ -784,6 +884,7 @@
   Synth.pondSlot = pondFn({ m: POND_MELODY, r: POND_ROOT, step: PEIGHTH, tr: 0 });
   Synth.houseSlot = houseFn({ m: HOUSE_MELODY, r: HOUSE_ROOT, step: HEIGHTH, tr: 0 });
   Synth.paintSlot = paintFn({ m: PAINT_MELODY, r: PAINT_ROOT, step: PAEIGHTH, tr: 0 });
+  Synth.xmasJB = xmasFn(Object.assign({ step: bpmStep(XMAS_BPM), tr: 0 }, JB_SONG));
   Synth.bakerySlot = bakeryFn({ m: BAKERY_MELODY, r: BAKERY_ROOT, c: BAKERY_CHORD, step: BEIGHTH, tr: 0 });
 
   // SONGS[key] = the songs of one place ('day' is the star game). Song 0 is the first one ever
@@ -818,10 +919,15 @@
     paint: [
       { slots: 128, loops: 2, step: PAEIGHTH, bpm: PAINT_BPM, tr: 0, fn: Synth.paintSlot, gain: 0.7 },
       gen(paintFn, 92, 2, 6101, 'dream'), gen(paintFn, 76, -3, 6102, 'dream')
+    ],
+    xmas: [
+      { slots: 128, loops: 2, step: bpmStep(XMAS_BPM), bpm: XMAS_BPM, tr: 0, fn: Synth.xmasJB, gain: 0.7 },
+      make(xmasFn, 112, 0, Object.assign({ abs: true }, DH_SONG)),
+      gen(xmasFn, 96, 2, 8101, 'dream')
     ]
   };
   var ANTHEM = 3;   // SONGS.street[3]: the first song every time the street music starts
-  var KEYS = ['day', 'street', 'bakery', 'pond', 'house', 'paint', 'night'];
+  var KEYS = ['day', 'street', 'bakery', 'pond', 'house', 'paint', 'xmas', 'night'];
   var XFADE = 3;   // seconds, mood crossfade
 
   // ---------------------------------------------------------------- runtime
@@ -833,7 +939,7 @@
   // 'paint' or 'night'; idx is one of SONGS[key]. cur plays now (null before init), pending
   // starts at the next bar line, want is the target of the last setPlace / setMood.
   var cur = null, pending = null, lastIdx = {};
-  function wantKey() { return mood === 'night' ? 'night' : (place === 'street' || place === 'bakery' || place === 'pond' || place === 'house' || place === 'paint' ? place : 'day'); }
+  function wantKey() { return mood === 'night' ? 'night' : (place === 'street' || place === 'bakery' || place === 'pond' || place === 'house' || place === 'paint' || place === 'xmas' ? place : 'day'); }
   function songOf(s) { return SONGS[s.key][s.idx]; }
   function busOf(s) { return songBus[s.key + ':' + s.idx]; }
   /** A random song of the place, never the same as the last one chosen for it. */
@@ -844,7 +950,7 @@
     return i;
   }
   var want = { key: 'day', idx: choose('day') };
-  var lastBubble = 0, lastSquish = 0, lastClink = -1e9, lastRustle = -1e9, lastBrush = -1e9, lastWipe = -1e9, stepFlip = false;
+  var lastBubble = 0, lastSquish = 0, lastClink = -1e9, lastRustle = -1e9, lastBrush = -1e9, lastWipe = -1e9, lastStir = -1e9, stepFlip = false;
 
   try {
     var saved = window.localStorage.getItem(MUTE_KEY);
@@ -1057,10 +1163,10 @@
       } catch (e) { /* ignore */ }
     },
     getMood: function () { return mood; },
-    /** 'street', 'bakery', 'pond', 'house', 'paint' or 'stars': which day song plays. Night stays the shared lullaby. */
+    /** 'street', 'bakery', 'pond', 'house', 'paint', 'xmas' (the house in December) or 'stars': which day song plays. Night stays the shared lullaby. */
     setPlace: function (p) {
       try {
-        if (p !== 'street' && p !== 'bakery' && p !== 'pond' && p !== 'house' && p !== 'paint' && p !== 'stars') return;
+        if (p !== 'street' && p !== 'bakery' && p !== 'pond' && p !== 'house' && p !== 'paint' && p !== 'xmas' && p !== 'stars') return;
         if (p === place) return;
         place = p;
         applySong();
@@ -1129,6 +1235,19 @@
         playSfx(Synth.wipe);
       } catch (e) { /* never throw into the game */ }
     },
+
+    pour: function () { playSfx(Synth.pour); },
+    crack: function () { playSfx(Synth.crack); },
+    /** A soft stirring swish. At most 3 per second. */
+    stir: function () {
+      try {
+        var now = (window.performance && performance.now) ? performance.now() : Date.now();
+        if (now - lastStir < 330) return;
+        lastStir = now;
+        playSfx(Synth.stir);
+      } catch (e) { /* never throw into the game */ }
+    },
+    thump: function () { playSfx(Synth.thump); },
 
     say: function (key) {
       try {

@@ -17,10 +17,13 @@ A gentle browser game for small children. Bella the unicorn and Bongo the teddy 
   - the **garden wall** (the brush sign) opens the painted wall: see below;
   - the **star jar** on the town square jiggles and shows all the stars collected so far, as stars.
 - In the **bakery**, a friend comes in (the husky, then Pagi the dog, the mouse and the lizard) and sits at the counter. A bubble shows the topping they wish for.
-  - **Tap a cake** (round, heart or tall). Bongo takes it out of the oven.
-  - **Rub the cake** to spread cream. Tap a cream pot to change the color.
-  - **Tap a topping**, then **tap the cake** to put it there: strawberries, chocolate drops, sprinkles, flowers, stars, candles.
-  - **Tap the friend, or the big round give button** when the cake is ready (even a plain one). Bongo serves it, the friend eats it and gives 3 stars, or 5 with the wished topping on the cake. Then the next friend comes in.
+  - **Tap how tall** the cake should be: 1, 2 or 3 tiers (one tier is a heart).
+  - **Follow the picture recipe** on the card: tap the glowing ingredient on the shelf (flour, sugar, the egg twice, milk, butter) and it goes into the bowl. Another one only wiggles.
+  - **Circle a finger in the bowl** to stir until the ring is full (just holding works too). **Tap the bowl** to pour the batter into the pans.
+  - Bongo bakes the cake. When the oven rings and glows, **tap the oven**: the tiers come out and stack up. It never burns, however long you wait.
+  - **Rub a tier** to spread cream. Tap a cream pot to change the color. Each tier has its own cream.
+  - **Tap a topping**, then **tap a tier** to put it there: strawberries, chocolate drops, sprinkles, flowers, stars, candles.
+  - **Tap the friend, or the big round give button** when the cake is ready (even a plain one). Bongo serves it, the friend eats it and gives 3 stars, or 5 with the wished topping on any tier. Then the next friend comes in.
   - The last 6 cakes stand in the bakery window. The house button goes back to the street.
 - In the **bubble pond**, Bella flies over the river and she blows a soap bubble from her horn each time you **tap**. **Hold** the screen: she flies up. **Let go**: she floats down. If nothing is tapped for a while, a little hand hint shows where to tap.
   - Grumpy blue octopuses swim in and pop up out of the water. When a bubble touches one, it flips to its happy red side, giggles ("Preso!") and floats up to the nursery cloud at the top: 1 star each.
@@ -46,6 +49,7 @@ A gentle browser game for small children. Bella the unicorn and Bongo the teddy 
 - At 10, 25, 50 stars, and every 50 after that: confetti, a rainbow and "Bravissima!".
 - After a while (on the street, at the pond and in the star game) the sky turns to sunset and a cozy night with a smiling moon, then back to day. The music changes from a happy tune to a lullaby.
 - The round button at the top right turns the sound on and off. Sound starts after the first tap.
+- **In December it is Christmas.** In the house a Christmas tree with twinkling lights, a big star and presents stands next to a fireplace with a cozy fire, two stockings and a garland, and a wreath hangs around the window. On the street there are colored lights on the house, the bakery and the trees (they glow at night), wreaths on the doors and a little snowman on the town square. The rest of the year nothing of this shows.
 - The button with four corners (under the sound button on the start page, next to the house button elsewhere) puts the game back in full screen. It shows only when the browser can go full screen and the game isn't full screen already (not on iPhone: see below).
 - Every star also goes into the jar on the street, which keeps the total from all the games. Back on the street after a game, a big jar pops up in the middle of the screen and the new stars drop in one by one and pile up; then it flies back to the town square. Every 10 small stars melt into one big star at the bottom, so the jar never overflows.
 - The house button next to it goes back one step: from the star game, the bakery, the pond, the house or the painted wall to the street, from the street to the start page. Leaving full screen goes back to the start page.
@@ -109,7 +113,7 @@ The voice cues use the browser's Italian voice. To use your own recordings, put 
 
 ## Update the offline copy
 
-Phones keep the game files for offline play (`sw.js`). After changing any file, bump `VERSION` in `sw.js` (for example `bella-v4` → `bella-v5`; the preview uses `bella-next-N`), or installed phones keep the old version. They pick up the new one on the next launch after it's online. New files must also be added to `FILES` in `sw.js`.
+Phones keep the game files for offline play (`sw.js`). After changing any file, bump `VERSION` in `sw.js` (for example `bella-v4` → `bella-v5`), or installed phones keep the old version. They pick up the new one on the next launch after it's online. New files must also be added to `FILES` in `sw.js`.
 
 ## Test it
 
@@ -117,11 +121,11 @@ Phones keep the game files for offline play (`sw.js`). After changing any file, 
 cd tests && npm install && npm test    # headless Chrome, a few minutes
 ```
 
-`tests/game.test.js` plays the game and checks the scenes, the street, the bakery, the pond, the house, the painted wall, touch, saving, offline play and that the live game and the preview stay separate (it needs a `main` worktree at `.worktrees/main`, or `MAIN_WORKTREE`). `tests/render.test.js` saves screenshots of every look to `tests/out/` and checks the drawing cost per frame.
+`tests/game.test.js` plays the game and checks the scenes, the street, the bakery, the pond, the house, the painted wall, touch, saving, offline play and that the old `/next/` preview retires and the live game upgrades. `tests/render.test.js` saves screenshots of every look to `tests/out/` and checks the drawing cost per frame.
 
-## Preview the next version
+## Publishing
 
-The new look is developed on branch `town`. `tools/publish-preview.sh <town-worktree> <main-worktree>` copies the game files into `next/` on `main`, so it is playable at https://gsanchietti.github.io/unicorn/next/ next to the live game. The preview has its own offline copy (`bella-next-N` in `sw.js`) and its own home-screen name, "Bella e Bongo (prova)".
+Work is developed on branch `town` and published straight to the live game on `main` (https://gsanchietti.github.io/unicorn/): merge `town` into `main`, bump `VERSION` in `sw.js`, run the tests, push. The old `/next/` preview is retired: `next/` on `main` is a copy of `retired-next/`, which sends visitors (and phones that installed "Bella prova") to the main game and cleans up the old offline copy.
 
 ## Files
 
@@ -129,10 +133,10 @@ The new look is developed on branch `town`. `tools/publish-preview.sh <town-work
 - `js/vendor/matter.min.js`: Matter.js 0.19.0, the physics engine of the star jar (see Third-party)
 - `js/physics.js`: the star jar's world, a springy wobble and a bubble bump
 - `js/art.js`: ink-and-pencil drawings in the style of the bedroom-wall mural (wall, grass and river, stars, clouds, moon, mud, rainbow, bubbles)
-- `js/art-town.js`: the street's drawings (houses, the sky gate, the bakery, the pond, the garden wall, trees, the star jar, the signs)
-- `js/art-bakery.js`: the bakery's drawings (the room, counter, oven, cakes, creams, toppings, buttons)
+- `js/art-town.js`: the street's drawings (houses, the sky gate, the bakery, the pond, the garden wall, trees, the star jar, the signs; in December also the lights, the wreaths and the snowman)
+- `js/art-bakery.js`: the bakery's drawings (the room, counter, oven, cake tiers, the recipe card, ingredients, bowl, pans, creams, toppings, buttons)
 - `js/art-pond.js`: the pond's drawings (the water, lily pads, reeds, the lizard's rock, the nursery cloud, soap bubbles)
-- `js/art-house.js`: the house's drawings (the room, and the eight hiding places: each a back and a front, with the friend between them)
+- `js/art-house.js`: the house's drawings (the room, and the eight hiding places: each a back and a front, with the friend between them; in December also the wreath, the Christmas tree and the fireplace)
 - `js/art-mural.js`: the painted wall's pictures (each part a path drawn in code, so a tap is tested against the paths and nothing is read back from the screen), the paint pots and buttons
 - `js/friends.js`: the bakery's friends (the husky, Pagi, the mouse and the lizard) and the pond's reversible octopus, who all play hide and seek in the house
 - `js/audio.js`: sounds and music made in code, plus voice cues
@@ -141,6 +145,7 @@ The new look is developed on branch `town`. `tools/publish-preview.sh <town-work
 - `js/backdrop.js`: the sky, hills and day/night cycle behind every place
 - `js/scenes/title.js`: the start page
 - `js/scenes/street.js`: the street, the town's hub
+- `js/bakery-kitchen.js`: the bakery's kitchen (the picture recipe, the bowl and the stirring, the pans)
 - `js/scenes/bakery.js`: the bakery
 - `js/scenes/pond.js`: the bubble pond
 - `js/scenes/house.js`: the house, hide and seek
@@ -151,7 +156,7 @@ The new look is developed on branch `town`. `tools/publish-preview.sh <town-work
 - `assets/fonts/title.woff2`: the start page name, a few letters of Comfortaa Bold (SIL Open Font License, see `assets/fonts/OFL.txt`)
 - `assets/photos/`: photos of the real toys; `assets/*.png`: their cut-outs, used as drawing references
 - `tools/cutout.py`: background removal for new photos
-- `tools/publish-preview.sh`: copies the game files into `next/` on `main`
+- `retired-next/`: the redirect page, retiring worker and manifest that `next/` on `main` is made of
 - `tests/`: the automated tests (`game.test.js`, `render.test.js`, `helpers.js`)
 
 ## License

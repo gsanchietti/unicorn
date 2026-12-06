@@ -2,17 +2,14 @@
  * from the cache. Bump VERSION whenever any cached file changes, so phones
  * pick up the new version (it applies on the next launch).
  *
- * The same file serves the live game (scope /unicorn/) and the preview copy in
- * next/ (scope /unicorn/next/). They share one origin, so each uses its own
- * cache series: 'bella-v<N>' for the live game, 'bella-next-<N>' for the
- * preview, and each deletes only its own old caches. The live worker leaves
- * /next/ requests alone. */
+ * One cache series: 'bella-v<N>'. On activate every other 'bella-' cache is
+ * deleted (old live caches and the retired preview's 'bella-next-<N>'). Requests
+ * under /next/ are left alone: there the retired preview worker (retired-next/
+ * on town, next/ on main) cleans up and sends visitors here. */
 'use strict';
 
-var VERSION = 12;
-var PREVIEW = self.registration.scope.indexOf('/next/') !== -1;
-var PREFIX = PREVIEW ? 'bella-next-' : 'bella-v';
-var CACHE = PREFIX + VERSION;
+var VERSION = 13;
+var CACHE = 'bella-v' + VERSION;
 var FILES = [
   './',
   'index.html',
@@ -33,6 +30,7 @@ var FILES = [
   'js/backdrop.js',
   'js/scenes/title.js',
   'js/scenes/street.js',
+  'js/bakery-kitchen.js',
   'js/scenes/bakery.js',
   'js/scenes/pond.js',
   'js/scenes/house.js',
@@ -53,11 +51,11 @@ self.addEventListener('install', function (e) {
   }).then(function () { return self.skipWaiting(); }));
 });
 
-// Only delete our own old caches: the live game and the preview share one origin.
+// Delete every other game cache (old versions and the retired preview's).
 self.addEventListener('activate', function (e) {
   e.waitUntil(caches.keys().then(function (keys) {
     return Promise.all(keys.filter(function (k) {
-      return k !== CACHE && k.indexOf(PREFIX) === 0 && (PREVIEW || k.indexOf('bella-next-') !== 0);
+      return k !== CACHE && k.indexOf('bella-') === 0;
     }).map(function (k) { return caches.delete(k); }));
   }).then(function () { return self.clients.claim(); }));
 });
@@ -66,8 +64,8 @@ self.addEventListener('activate', function (e) {
 // start page when offline).
 self.addEventListener('fetch', function (e) {
   if (e.request.method !== 'GET') return;
-  // The live worker leaves the preview in next/ to its own worker.
-  if (!PREVIEW && new URL(e.request.url).pathname.indexOf('/next/') !== -1) return;
+  // Leave /next/ (the retired preview) to its own worker.
+  if (new URL(e.request.url).pathname.indexOf('/next/') !== -1) return;
   e.respondWith(caches.open(CACHE).then(function (c) {
     return c.match(e.request, { ignoreSearch: true });
   }).then(function (hit) {

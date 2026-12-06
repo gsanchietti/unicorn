@@ -5,7 +5,7 @@ const { test, before, after } = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
-const { startServer, launch, openGame, scene, tapPlay, playStars, playBakery, playPond, playHouse, playPaint, hold } = require('./helpers');
+const { startServer, launch, openGame, scene, tapPlay, playStars, playBakery, bakeCake, playPond, playHouse, playPaint, hold } = require('./helpers');
 
 const OUT = process.env.RENDER_OUT || path.join(__dirname, 'out');
 const BUDGET_MS = 8;
@@ -25,8 +25,9 @@ const frames = (page, n) => page.evaluate((n) => new Promise((done) => {
   (function tick() { if (++i >= n) done(); else requestAnimationFrame(tick); })();
 }), n);
 
-async function open(w, h, fn) {
-  const g = await openGame(browser, { w, h, url: server.url });
+// month: the game's month (default June; 11 = December, the Christmas look).
+async function open(w, h, fn, month) {
+  const g = await openGame(browser, { w, h, url: server.url, month });
   try { await fn(g.page); assert.deepStrictEqual(g.errors, []); }
   finally {
     // Let the service worker finish installing first: closing the context while it
@@ -206,66 +207,192 @@ async function tapButton(page, id) {
   assert.ok(b, 'button ' + id);
   await page.mouse.click(b.x, b.y);
 }
-// Pick a cake, spread two creams and drop 10 toppings.
-async function decorate(page, shape) {
-  await tapButton(page, 'shape:' + shape);
-  await page.waitForFunction(() => window.__bella.bakery.st.mode === 'decorate', { timeout: 8000, polling: 50 });
-  const r = await ev(page, () => window.__bella.bakery.cakeRect());
+// Bake a cake of n tiers, spread two creams on every tier and drop 10 toppings.
+async function decorate(page, n) {
+  await bakeCake(page, n);
+  const tiers = await ev(page, () => window.__bella.bakery.tierRects());
   const rub = async (cream, fy) => {
     await tapButton(page, 'cream:' + cream);
-    await page.mouse.move(r.x + r.w * 0.1, r.y + r.h * fy);
-    await page.mouse.down();
-    for (let i = 1; i <= 16; i++) await page.mouse.move(r.x + r.w * (0.1 + 0.8 * i / 16), r.y + r.h * (fy + 0.05 * Math.sin(i)));
-    await page.mouse.up();
+    for (const r of tiers) {
+      await page.mouse.move(r.x + r.w * 0.1, r.y + r.h * fy);
+      await page.mouse.down();
+      for (let i = 1; i <= 16; i++) await page.mouse.move(r.x + r.w * (0.1 + 0.8 * i / 16), r.y + r.h * (fy + 0.05 * Math.sin(i)));
+      await page.mouse.up();
+    }
   };
-  await rub('pink', 0.3);
-  await rub('mint', 0.42);
+  await rub('pink', 0.35);
+  await rub('mint', 0.6);
   const kinds = ['strawberry', 'chocdrop', 'sprinkles', 'flower', 'star', 'candle'];
   for (let i = 0; i < 10; i++) {
+    const r = tiers[i % tiers.length];
     await tapButton(page, 'top:' + kinds[i % 6]);
     await page.mouse.click(r.x + r.w * (0.25 + 0.5 * ((i * 0.37) % 1)), r.y + r.h * (0.3 + 0.3 * ((i * 0.61) % 1)));
   }
   await hold(page, 400);                    // the toppings have bounced in
 }
+const bakeryMode = (page, m) => page.waitForFunction((m) => window.__bella.bakery.st.mode === m, { timeout: 15000, polling: 30 }, m);
+async function costNow(page) {
+  await frames(page, 125);
+  return ev(page, () => window.__bella.frameMs());
+}
 
-test('bakery: pick, decorate and eat, within the render budget', () => open(390, 844, async (page) => {
+test('bakery: tiers, recipe, stir, oven, decorate and eat, within the render budget', () => open(390, 844, async (page) => {
+  const costs = {};
   await playBakery(page);
   await hold(page, 400);
-  await shot(page, 'bakery-pick');
-  await decorate(page, 'round');
-  await frames(page, 125);
-  const cost = await ev(page, () => window.__bella.frameMs());
-  await shot(page, 'bakery-decorate');
-  console.log('bakery render ms/frame @390x844 DPR2 (decorating):', cost.toFixed(3));
-  fs.writeFileSync(path.join(OUT, 'bakery-cost.json'), JSON.stringify({ decorating: cost }, null, 2) + '\n');
+  await shot(page, 'bakery-tiers');
+  costs.tiers = await costNow(page);
+  await tapButton(page, 'tiers:3');
+  await bakeryMode(page, 'recipe');
+  for (const k of ['flour', 'sugar', 'egg']) await tapButton(page, 'shelf:' + k);
+  await hold(page, 700);                    // landed: the batter grows, the card has 3 stars
+  costs.recipe = await costNow(page);
+  await shot(page, 'bakery-recipe');
+  for (const k of ['egg', 'milk', 'butter']) await tapButton(page, 'shelf:' + k);
+  await bakeryMode(page, 'stir');
+  const bw = await ev(page, () => window.__bella.bakery.kitchenRects().bowl);
+  const cx = bw.x + bw.w / 2, cy = bw.y + bw.h / 2, rr = bw.w * 0.3;
+  await page.mouse.move(cx + rr, cy);
+  await page.mouse.down();
+  for (let i = 1; i <= 14; i++) await page.mouse.move(cx + rr * Math.cos(i * Math.PI / 6), cy + rr * Math.sin(i * Math.PI / 6));
+  costs.stir = await costNow(page);
+  await shot(page, 'bakery-stir');
+  for (let i = 15; i <= 200 && await ev(page, () => window.__bella.bakery.st.mode === 'stir'); i++) await page.mouse.move(cx + rr * Math.cos(i * Math.PI / 6), cy + rr * Math.sin(i * Math.PI / 6));
+  await page.mouse.up();
+  await bakeryMode(page, 'pour');
+  const bw2 = await ev(page, () => window.__bella.bakery.kitchenRects().bowl);
+  await page.mouse.click(bw2.x + bw2.w / 2, bw2.y + bw2.h / 2);
+  await hold(page, 500);
+  costs.pour = await costNow(page);
+  await page.waitForFunction(() => window.__bella.bakery.st.ovenReady, { timeout: 15000, polling: 30 });
+  costs.bake = await costNow(page);
+  await shot(page, 'bakery-oven-ready');
+  const ov = await ev(page, () => window.__bella.bakery.kitchenRects().oven);
+  await page.mouse.click(ov.x + ov.w / 2, ov.y + ov.h / 2);
+  await bakeryMode(page, 'decorate');
+  // decorate the 3 tiers (bakeCake is done: decorate() only spreads and drops)
+  const tiers = await ev(page, () => window.__bella.bakery.tierRects());
+  for (const [cream, fy] of [['pink', 0.35], ['mint', 0.6]]) {
+    await tapButton(page, 'cream:' + cream);
+    for (const r of tiers) {
+      await page.mouse.move(r.x + r.w * 0.1, r.y + r.h * fy);
+      await page.mouse.down();
+      for (let i = 1; i <= 16; i++) await page.mouse.move(r.x + r.w * (0.1 + 0.8 * i / 16), r.y + r.h * (fy + 0.05 * Math.sin(i)));
+      await page.mouse.up();
+    }
+  }
+  const kinds = ['strawberry', 'chocdrop', 'sprinkles', 'flower', 'star', 'candle'];
+  for (let i = 0; i < 12; i++) {
+    const r = tiers[i % 3];
+    await tapButton(page, 'top:' + kinds[i % 6]);
+    await page.mouse.click(r.x + r.w * (0.25 + 0.5 * ((i * 0.37) % 1)), r.y + r.h * (0.35 + 0.25 * ((i * 0.61) % 1)));
+  }
+  await hold(page, 400);
+  costs.decorating = await costNow(page);
+  await shot(page, 'bakery-decorate-3tiers');
+  for (const k of Object.keys(costs)) console.log('bakery render ms/frame @390x844 DPR2 (' + k + '):', costs[k].toFixed(3));
+  fs.writeFileSync(path.join(OUT, 'bakery-cost.json'), JSON.stringify(costs, null, 2) + '\n');
   await hold(page, 4500);                   // idle: the tap hint shows
   await shot(page, 'bakery-serve-hint');
   await tapButton(page, 'serve');
   await page.waitForFunction(() => window.__bella.bakery.st.mode === 'eat', { timeout: 8000, polling: 30 });
   await hold(page, 1300);                   // half eaten, crumbs flying
   await shot(page, 'bakery-eat');
-  assert.ok(cost > 0, 'bakery: frameMs() measured nothing');
-  assert.ok(cost < BUDGET_MS, 'bakery render ' + cost.toFixed(2) + ' ms >= ' + BUDGET_MS + ' ms');
+  for (const k of Object.keys(costs)) {
+    assert.ok(costs[k] > 0, 'bakery ' + k + ': frameMs() measured nothing');
+    assert.ok(costs[k] < BUDGET_MS, 'bakery ' + k + ' render ' + costs[k].toFixed(2) + ' ms >= ' + BUDGET_MS + ' ms');
+  }
 }));
 
 test('bakery, phone landscape, with saved cakes in the window', () => open(844, 390, async (page) => {
   await ev(page, () => {
     const tops = ['strawberry', 'chocdrop', 'sprinkles', 'flower', 'star', 'candle'], creams = ['pink', 'choc', 'lemon', 'mint', ''];
-    localStorage.setItem('bella.cakes', JSON.stringify([0, 1, 2, 3, 4, 5].map((i) => ({
-      s: ['round', 'heart', 'tall'][i % 3], c: creams[i % 5],
-      t: [0, 1, 2].map((j) => [tops[(i + j) % 6], 0.3 + 0.2 * j, 0.3 + 0.1 * ((i + j) % 3)])
-    }))));
+    const cakes = [0, 1, 2, 3, 4].map((i) => {
+      const n = 1 + (i % 3);
+      return {
+        n: n, s: n === 1 ? 'heart' : 'round',
+        tiers: Array.from({ length: n }, (_, k) => ({ c: creams[(i + k) % 5], t: [0, 1, 2].map((j) => [tops[(i + j + k) % 6], 0.3 + 0.2 * j, 0.3 + 0.1 * ((i + j) % 3)]) }))
+      };
+    });
+    cakes.unshift({ s: 'tall', c: 'pink', t: [['star', 0.5, 0.4]] });   // an old cake
+    localStorage.setItem('bella.cakes', JSON.stringify(cakes));
   });
   await page.reload({ waitUntil: 'load' });
   await page.waitForFunction(() => window.__bella && window.__bella.scene);
   await playBakery(page);
-  await decorate(page, 'heart');
+  await tapButton(page, 'tiers:2');
+  await bakeryMode(page, 'recipe');
+  await tapButton(page, 'shelf:flour');
+  await hold(page, 700);
+  await shot(page, 'bakery-recipe-landscape');
+  await page.evaluate(() => window.__bella.goHome());
+  await page.waitForFunction(() => window.__bella.scene() === 'street', { timeout: 8000, polling: 50 });
+  await hold(page, 600);
+  await page.evaluate(() => window.__bella.street.enter('bakery'));
+  await bakeryMode(page, 'tiers');
+  await decorate(page, 2);
   await shot(page, 'bakery-landscape');
 }));
 
-// Bakery sheet: every Bakery sprite, the three cake bases with some cream, every
-// topping (as on the cake, and enlarged), every button face and the cream stamps,
-// on the wall color; then the room at a phone's two sizes.
+// Kitchen sheet: every ingredient, the recipe card at 0..6, the bowl at 0..6 with the
+// spoon, the tins empty and full, the cake in the oven at its 6 steps, the tiers in 3
+// sizes round and heart, stacked as the scene stacks them, and the tier buttons.
+test('bakery kitchen sheet', () => open(390, 844, async (page) => {
+  const url = await ev(page, () => {
+    const B = window.Bakery, U = 420, dpr = 2;
+    B.build(U, dpr);
+    const c = document.createElement('canvas');
+    c.width = 1500 * dpr; c.height = 1560 * dpr;
+    const g = c.getContext('2d');
+    g.scale(dpr, dpr);
+    g.fillStyle = '#fdeee6'; g.fillRect(0, 0, 1500, 1560);
+    B.INGREDIENTS.forEach((k, i) => { const s = B.ingredient(k); g.drawImage(s.c, 30 + i * 190, 20, s.w * 3, s.h * 3); });
+    B.INGREDIENTS.forEach((k, i) => { const s = B.ingredient(k); g.drawImage(s.c, 1010 + i * 62, 30, s.w, s.h); });
+    B.INGREDIENTS.forEach((k, i) => { const ic = B.icon('shelf:' + k); g.drawImage(ic.c, 1010 + i * 96, 100, 90, 90); });
+    for (let d = 0; d <= 6; d++) { const s = B.recipeCard(d); g.drawImage(s.c, 30 + (d % 3) * 490, 205 + Math.floor(d / 3) * 136, s.w * 1.8, s.h * 1.8); }
+    const small = B.recipeCard(3);
+    g.drawImage(small.c, 520, 500, 229, 229 * small.h / small.w);     // as on a phone
+    const sp = B.spoon();
+    for (let f = 0; f <= 6; f++) { const s = B.bowl(f); g.drawImage(s.c, 20 + f * 205, 620, s.w * 1.6, s.h * 1.6); }
+    g.save(); g.translate(20 + 6 * 205 + 150, 620 + 110); g.rotate(0.35); g.drawImage(sp.c, -sp.w * 0.8, -sp.h * 1.6, sp.w * 1.6, sp.h * 1.6); g.restore();
+    g.drawImage(sp.c, 1440, 600, sp.w * 1.6, sp.h * 1.6);
+    let x = 30;
+    B.TIERS.forEach((k) => {
+      const e = B.pan(k), f = B.pan(k, true);
+      g.drawImage(e.c, x, 830, e.w * 1.5, e.h * 1.5);
+      g.drawImage(f.c, x, 940, f.w * 1.5, f.h * 1.5);
+      x += e.w * 1.5 + 16;
+    });
+    for (let p = 0; p < 6; p++) { const o = B.ovenCake(p / 5); g.drawImage(o.c, 500 + p * 130, 830, o.w * 2.6, o.h * 2.6); }
+    for (let p = 0; p < 6; p++) { const o = B.ovenCake(p / 5); g.drawImage(o.c, 540 + p * 130, 970, o.w, o.h); }
+    const ov = B.sprite('oven'), oc = B.ovenCake(1);
+    g.drawImage(ov.c, 1340, 900, ov.w, ov.h);
+    g.drawImage(oc.c, 1340 + ov.w / 2 - oc.w / 2, 900 + ov.h * 0.62 - oc.h / 2, oc.w, oc.h);
+    // the tiers, alone and stacked on the plate (1, 2 and 3 tiers; 1 tier is the heart)
+    x = 20;
+    B.SHAPES.forEach((shape) => B.TIERS.forEach((size) => { const t = B.tier(size, shape); g.drawImage(t.c, x, 1200 - t.h, t.w, t.h); x += t.w + 14; }));
+    const pl = B.sprite('plate');
+    [1, 2, 3].forEach((n, i) => {
+      const cx = 180 + i * 300, base = 1500;
+      g.drawImage(pl.c, cx - pl.w / 2, base - pl.h, pl.w, pl.h);
+      let y = base - pl.h * 0.5;
+      for (let j = 0; j < n; j++) {
+        const t = B.tier(B.TIERS[j], n === 1 ? 'heart' : 'round');
+        g.drawImage(t.c, cx - t.w / 2, y - t.bot, t.w, t.h);
+        y -= t.bot - t.top;
+      }
+    });
+    [1, 2, 3].forEach((n, i) => { const ic = B.icon('tiers:' + n); g.drawImage(ic.c, 1000 + i * 150, 1300, 130, 130); g.drawImage(ic.c, 1030 + i * 150, 1450, 60, 60); });
+    return c.toDataURL('image/png');
+  });
+  fs.writeFileSync(path.join(OUT, 'bakery-kitchen-sheet.png'), Buffer.from(url.split(',')[1], 'base64'));
+}));
+
+// Bakery sheet: every Bakery sprite, the six tiers plain and with some cream, every
+// topping (as on the cake, and enlarged), the kitchen (ingredients, the recipe card
+// at every step, the bowl at every fill, the spoon, the pans, the cake in the oven),
+// every button face and the cream stamps, on the wall color; then the room at a
+// phone's two sizes.
 test('bakery sheet', () => open(390, 844, async (page) => {
   const buildMs = await ev(page, () => {
     const t0 = performance.now();
@@ -278,10 +405,10 @@ test('bakery sheet', () => open(390, 844, async (page) => {
     const B = window.Bakery, U = 300, dpr = 2;
     B.build(U, dpr);
     const c = document.createElement('canvas');
-    c.width = 1700 * dpr; c.height = 1500 * dpr;
+    c.width = 1700 * dpr; c.height = 2000 * dpr;
     const g = c.getContext('2d');
     g.scale(dpr, dpr);
-    g.fillStyle = '#f7f1e6'; g.fillRect(0, 0, 1700, 1500);
+    g.fillStyle = '#f7f1e6'; g.fillRect(0, 0, 1700, 2000);
     const put = (s, x, y, k) => g.drawImage(s.c, x - s.w * (k || 1) / 2, y - s.h * (k || 1), s.w * (k || 1), s.h * (k || 1));
     // the sprites, twice their size
     let x = 110;
@@ -289,10 +416,11 @@ test('bakery sheet', () => open(390, 844, async (page) => {
     B.TOPPINGS.forEach((k, i) => { const t = B.topping(k); g.drawImage(t.c, 900 + i * 120, 40, t.w * 4, t.h * 4); });
     B.TOPPINGS.forEach((k, i) => { const t = B.topping(k); g.drawImage(t.c, 900 + i * 40, 200, t.w, t.h); });
     B.CREAMS.forEach((k, i) => { const s = B.creamStamp(k); g.drawImage(s.c, 1200 + i * 80, 190, s.r * 6, s.r * 6); });
-    // the cakes: plain, and with cream stroked across and toppings
-    B.SHAPES.forEach((shape, i) => {
-      const b = B.cakeBase(shape);
-      g.drawImage(b.c, 30 + i * 260, 520 - b.h * 2, b.w * 2, b.h * 2);
+    // the tiers: plain, and with cream stroked across and toppings
+    let tx = 30;
+    B.SHAPES.forEach((shape) => B.TIERS.forEach((size) => {
+      const b = B.tier(size, shape);
+      g.drawImage(b.c, tx, 520 - b.h * 1.5, b.w * 1.5, b.h * 1.5);
       const cc = document.createElement('canvas');
       cc.width = b.c.width; cc.height = b.c.height;
       const cg = cc.getContext('2d');
@@ -300,19 +428,30 @@ test('bakery sheet', () => open(390, 844, async (page) => {
       cg.save(); b.clip(cg);
       B.CREAMS.forEach((cr, j) => {
         const st = B.creamStamp(cr), d = st.c.width;
-        for (let q = 0; q < 60; q++) {
-          const px = cc.width * (0.05 + 0.9 * q / 60), py = cc.height * (0.12 + j * 0.17 + 0.03 * Math.sin(q * 0.4));
-          cg.drawImage(st.c, px - d / 2, py - d / 2);
-        }
+        for (let q = 0; q < 40; q++) cg.drawImage(st.c, cc.width * (0.05 + 0.9 * q / 40) - d / 2, cc.height * (0.15 + j * 0.2) - d / 2);
       });
       cg.restore();
-      const x0 = 830 + i * 280, y0 = 520 - b.h * 2;
-      g.drawImage(cc, x0, y0, b.w * 2, b.h * 2);
-      B.TOPPINGS.forEach((k, j) => { const t = B.topping(k); g.drawImage(t.c, x0 + b.w * 2 * (0.2 + 0.12 * j) - t.w, y0 + b.h * 2 * (0.25 + 0.08 * (j % 3)) - t.h, t.w * 2, t.h * 2); });
+      g.drawImage(cc, tx, 400 - b.h * 1.5, b.w * 1.5, b.h * 1.5);
+      tx += b.w * 1.5 + 14;
+    }));
+    const pl = B.sprite('plate');
+    put(pl, 1500, 520, 1.5);
+    // the kitchen: ingredients, the card at every step, the bowl at every fill, the
+    // spoon, the pans empty and full, the cake in the oven from batter to golden
+    B.INGREDIENTS.forEach((k, i) => { const s = B.ingredient(k); g.drawImage(s.c, 900 + i * 90, 250, s.w * 2, s.h * 2); });
+    for (let d = 0; d <= 6; d++) { const c = B.recipeCard(d); g.drawImage(c.c, 20 + (d % 4) * 420, 1520 + Math.floor(d / 4) * 140, c.w * 2, c.h * 2); }
+    for (let f = 0; f <= 6; f++) { const bw = B.bowl(f); g.drawImage(bw.c, 20 + f * 160, 1800, bw.w * 1.6, bw.h * 1.6); }
+    const sp = B.spoon();
+    g.drawImage(sp.c, 1150, 1780, sp.w * 1.6, sp.h * 1.6);
+    B.TIERS.forEach((k, i) => {
+      const e = B.pan(k), f = B.pan(k, true);
+      g.drawImage(e.c, 1220 + i * 150, 1800, e.w * 1.6, e.h * 1.6);
+      g.drawImage(f.c, 1220 + i * 150, 1860, f.w * 1.6, f.h * 1.6);
     });
+    for (let p = 0; p < 6; p++) { const o = B.ovenCake(p / 5); g.drawImage(o.c, 1300 + p * 65, 1720, o.w * 2, o.h * 2); }
     // the button faces, big and at the size of a phone's buttons
-    const ids = [].concat(B.SHAPES.map((k) => 'shape:' + k), B.CREAMS.map((k) => 'cream:' + k), B.TOPPINGS.map((k) => 'top:' + k), ['bell']);
-    ids.forEach((id, i) => { const ic = B.icon(id); g.drawImage(ic.c, 20 + i * 118, 560, 110, 110); });
+    const ids = [].concat(['tiers:1', 'tiers:2', 'tiers:3'], B.INGREDIENTS.map((k) => 'shelf:' + k), B.CREAMS.map((k) => 'cream:' + k), B.TOPPINGS.map((k) => 'top:' + k), ['bell']);
+    ids.forEach((id, i) => { const ic = B.icon(id); g.drawImage(ic.c, 20 + i * 88, 560, 84, 84); });
     ids.forEach((id, i) => { const ic = B.icon(id); g.drawImage(ic.c, 20 + i * 72, 690, 66, 66); });
     // the counter (its top-left part) and the room in portrait and landscape
     const ct = B.sprite('counter');
@@ -420,6 +559,70 @@ test('house, phone landscape', () => open(844, 390, async (page) => {
   await hold(page, 1200);
   await shot(page, 'house-landscape');
 }));
+
+// December: the wreath, the tree and the fireplace; the fire and the lights run.
+test('house at Christmas, within the render budget', () => open(390, 844, async (page) => {
+  await playHouse(page);
+  await ev(page, () => { window.__bella.house.st.wait = 1e9; });
+  const sp = await ev(page, () => window.__bella.house.spots().find((q) => q.friend));
+  await ev(page, (id) => window.__bella.house.peek(id), sp.id);
+  await hold(page, 600);
+  await shot(page, 'house-xmas');
+  await frames(page, 125);
+  const seek = await ev(page, () => window.__bella.frameMs());
+  await findFriends(page);
+  await page.waitForFunction(() => window.__bella.house.st.mode === 'party', { timeout: 4000, polling: 30 });
+  await hold(page, 900);
+  await frames(page, 125);
+  const party = await ev(page, () => window.__bella.frameMs());
+  await shot(page, 'house-xmas-party');
+  console.log('house at Christmas render ms/frame @390x844 DPR2 (seek, party):', seek.toFixed(3), party.toFixed(3));
+  fs.writeFileSync(path.join(OUT, 'house-xmas-cost.json'), JSON.stringify({ seek, party }, null, 2) + '\n');
+  assert.ok(seek > 0 && party > 0, 'house at Christmas: frameMs() measured nothing');
+  assert.ok(seek < BUDGET_MS, 'house at Christmas render (seek) ' + seek.toFixed(2) + ' ms >= ' + BUDGET_MS + ' ms');
+  assert.ok(party < BUDGET_MS, 'house at Christmas render (party) ' + party.toFixed(2) + ' ms >= ' + BUDGET_MS + ' ms');
+}, 11));
+
+test('house at Christmas, phone landscape', () => open(844, 390, async (page) => {
+  await playHouse(page);
+  await ev(page, () => { window.__bella.house.st.wait = 1e9; });
+  await findFriends(page, 2);
+  await hold(page, 1200);
+  await shot(page, 'house-xmas-landscape');
+}, 11));
+
+// December on the street: the lights on the house and the tree, the wreath on the door.
+test('street at Christmas in day and night, within the render budget', () => open(390, 844, async (page) => {
+  await toStreet(page);
+  const at = (kind, off) => ev(page, (kind, off) => {
+    const b = window.__bella.street;
+    b.st.x = b.places().find((p) => p.kind === kind).x + off * b.worldW();
+  }, kind, off);
+  await ev(page, () => window.__bella.setTime('day'));
+  await at('house', -0.02);
+  await hold(page, 1500);                   // the camera settles
+  await shot(page, 'street-xmas');
+  await at('square', 0.035);                // the snowman, left of the jar
+  await hold(page, 1500);
+  await shot(page, 'street-xmas-square');
+  await at('bakery', 0.02);
+  await hold(page, 1500);
+  await shot(page, 'street-xmas-bakery');
+  await at('house', -0.02);
+  await hold(page, 1200);
+  await page.mouse.move(390 * 0.85, 844 * 0.5);
+  await page.mouse.down();
+  await frames(page, 125);
+  const cost = await ev(page, () => window.__bella.frameMs());
+  await page.mouse.up();
+  console.log('street at Christmas render ms/frame @390x844 DPR2 (walking):', cost.toFixed(3));
+  await at('house', -0.02);
+  await ev(page, () => window.__bella.setTime('night'));
+  await hold(page, 2500);
+  await shot(page, 'street-xmas-night');
+  assert.ok(cost > 0, 'street at Christmas: frameMs() measured nothing');
+  assert.ok(cost < BUDGET_MS, 'street at Christmas render ' + cost.toFixed(2) + ' ms >= ' + BUDGET_MS + ' ms');
+}, 11));
 
 // House sheet: every hiding place's back, front and both, then each of the five
 // friends behind it at hide and at peek (drawn as the scene draws them), on the

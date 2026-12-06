@@ -8,7 +8,12 @@
  * together (+2 stars), then run off and hide again.
  *
  * Registers the 'house' scene with window.Core (home: 'street', no day/night
- * cycle: it is indoors, music: 'house').
+ * cycle: it is indoors, music: 'house', or 'xmas' in December).
+ * In December (Core.xmas(), read in enter() and resize()) the room is
+ * House.room(W, H, true): a wreath, a fireplace and a Christmas tree. Per frame
+ * (drawXmas) only cached canvases are blitted: two of the fire's four frames
+ * crossfaded (XMAS.fps a second), its glow, a glow on each tree light with a
+ * changing alpha and the pulsing star on the tree; slower with reduced motion.
  * Uses window.Art, window.House (js/art-house.js), window.Friends and
  * window.Characters; audio only through Core.snd ('rustle', 'scurry', 'giggle',
  * 'star', 'fanfare', 'say' 'trovato' at most every 3 s / 'cucu' at most every
@@ -71,6 +76,10 @@
  *   peek(id)    that place's hiding friend starts to peek now (any other peeker
  *               hides again); true when it took
  *   layout()    the pieces' kinds in slot order now (back row, then front row)
+ *   xmas()      null outside December, else {box: {x, y, w, h}, fire: {x, y, w, h},
+ *               lights, star: {x, y}}: the box of the tree and the fireplace, the
+ *               fire's box, the number of twinkling lights, the tree's star
+ *   music()     the scene's `music` now: 'xmas' in December, else 'house'
  *   friendH(), octoH()   the friend and octopus sizes Friends has cached now
  */
 (function () {
@@ -506,8 +515,28 @@
       Art.drawSprite(g, S.star, x, y, lerp(1, S.slotR / S.starR, p), 1, 0);
     }
   }
+  // December: the fire flickers, the lights twinkle, the star on the tree pulses.
+  var XMAS = { fps: 5, slow: 1.2 };
+  function drawXmas(g) {
+    var X = L.xmas, f = X.fire, n = f.frames.length, slow = reduced ? 0.3 : 1;
+    var ft = t * (reduced ? XMAS.slow : XMAS.fps), i = Math.floor(ft) % n, q = ft - Math.floor(ft), a;
+    g.drawImage(f.frames[i], f.x, f.y, f.w, f.h);
+    g.globalAlpha = smooth(q);
+    g.drawImage(f.frames[(i + 1) % n], f.x, f.y, f.w, f.h);
+    g.globalAlpha = 0.75 + 0.25 * Math.sin(t * 7 * slow) * Math.sin(t * 2.3 * slow);
+    g.drawImage(X.glow.c, X.glow.x, X.glow.y, X.glow.w, X.glow.h);
+    for (var j = 0; j < X.lights.length; j++) {
+      a = 0.5 + 0.5 * Math.sin(t * 2.6 * slow + j * 2.4);
+      if (a < 0.06) continue;
+      g.globalAlpha = a;
+      g.drawImage(X.light, X.lights[j].x - X.lightR, X.lights[j].y - X.lightR, 2 * X.lightR, 2 * X.lightR);
+    }
+    g.globalAlpha = 1;
+    Art.drawSprite(g, X.star, X.starX, X.starY, 1 + 0.07 * Math.sin(t * 3 * slow), 1, 0);
+  }
   function render(g) {
     g.drawImage(L.room, 0, 0, W, H);
+    if (L.xmas) drawXmas(g);
     drawSpots(g);
     drawHero(g);
     drawLine(g);
@@ -521,11 +550,17 @@
     Friends.build(L.friendH, DPR);
     Friends.buildOctopus(L.friendH, DPR);
   }
+  // The room for this month: with the fireplace and the tree in December.
+  function setRoom() {
+    L.xmasOn = Core.xmas();
+    L.room = House.room(W, H, L.xmasOn);
+    L.xmas = L.xmasOn ? House.xmas(W, H) : null;
+  }
   function resize() {
     sync();
     var u = L.u = Math.min(M, 0.9 * H);
     House.build(u, DPR);
-    L.room = House.room(W, H);
+    setRoom();
     L.friendH = 0.22 * u;
     layout();
     // the star game's flying scale, as js/scenes/street.js: no third Characters scale
@@ -545,13 +580,14 @@
     S.slotEmpty = Art.starSprite(S.slotR, DPR, { empty: true, glow: false });
   }
 
-  Core.register('house', {
+  var scene = {
     home: 'street',
     clock: false,
-    music: 'house',
+    get music() { return Core.xmas() ? 'xmas' : 'house'; },
     enter: function () {
       sync();
       st.enters++;
+      if (Core.xmas() !== L.xmasOn) setRoom();        // December came (or went)
       buildFriends();             // another place may have cached its own friend size
       t = 0; hap = 0; lastTrovato = -9; lastCucu = -9;
       parts.length = 0; flying.length = 0;
@@ -572,7 +608,8 @@
     render: function (g) { sync(); render(g); },
     pointer: function (type, p) { sync(); pointer(type, p); },
     resize: resize
-  });
+  };
+  Core.register('house', scene);
 
   if (window.__bella === undefined) window.__bella = {};
   window.__bella.house = {
@@ -600,6 +637,11 @@
       return false;
     },
     layout: function () { return order.map(function (i) { return SPOTS[i]; }); },
+    xmas: function () {
+      var X = L.xmas;
+      return X ? { box: X.box, fire: { x: X.fire.x, y: X.fire.y, w: X.fire.w, h: X.fire.h }, lights: X.lights.length, star: { x: X.starX, y: X.starY } } : null;
+    },
+    music: function () { return scene.music; },
     friendH: function () { return Friends.built().h; },
     octoH: function () { return Friends.built().octoH; }
   };

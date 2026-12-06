@@ -615,7 +615,8 @@
     // the star game's flying scale, as js/scenes/title.js: no third Characters scale
     L.ppu = Math.min(H * 0.42, W * 0.52) / CHR.H * DPR;
     CHR.prerender(L.ppu);
-    Town.build(L.u, DPR);
+    L.xmas = Core.xmas();
+    Town.build(L.u, DPR, L.xmas);          // in December: wreaths, lights, the snowman
     S.starR = clamp(M * 0.062, 20, 46);
     S.star = Art.starSprite(S.starR, DPR, { face: true });
     S.spark = Art.starSprite(Math.max(5, L.u * 0.022), DPR, { glow: false });
@@ -629,6 +630,7 @@
     music: 'street',
     enter: function (args) {
       sync();
+      if (Core.xmas() !== L.xmas) { L.xmas = Core.xmas(); Town.build(L.u, DPR, L.xmas); }   // December came (or went)
       var from = args && args.from;
       st.x = from === 'stars' ? placeX(place('gate')) : from === 'bakery' ? standX(place('bakery'))
         : from === 'pond' ? standX(place('pond')) : from === 'house' ? standX(place('house'))
