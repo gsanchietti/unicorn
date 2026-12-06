@@ -4,7 +4,7 @@
  * except the optional recorded voice cues assets/sounds/<key>.mp3.
  *
  * Public API: window.Sound = { init, isMuted, setMuted, toggleMute, star,
- *   bubble, boing, splat, fanfare, sparkle, clipClop, door, ding, squish, clink, jarPop, plop, rustle, scurry, brush, wipe,
+ *   bubble, boing, splat, fanfare, sparkle, clipClop, door, ding, squish, clink, jarPop, plop, rustle, scurry, brush, wipe, pour, crack, stir, thump,
  *   bell, munch, pop, flip, giggle, say, setMood, getMood, setPlace, suspend, resume }
  *   setPlace('street'|'bakery'|'pond'|'house'|'paint'|'stars') picks the DAY song of a place; setMood('day'|
  *   'night') still switches to the shared lullaby. Both crossfade at a bar line.
@@ -553,6 +553,57 @@
     tone(ctx, dest, t, { f: 1040, f2: 600, glide: 0.06, peak: 0.05, attack: 0.005, dur: 0.1 });
     bell(ctx, dest, t + 0.04, pent(8) * 2, 0.06, 0.3);
   };
+  /** Soft powdery pour, ~0.5 s: a swell of low-passed noise that thins out, with a faint grainy shimmer. */
+  Synth.pour = function (ctx, dest, t) {
+    var src = ctx.createBufferSource(), bp = ctx.createBiquadFilter(), lp = ctx.createBiquadFilter(), g = ctx.createGain();
+    src.buffer = noiseBuffer(ctx);
+    bp.type = 'bandpass'; bp.Q.value = 0.7;
+    bp.frequency.setValueAtTime(1500, t);
+    bp.frequency.exponentialRampToValueAtTime(2600, t + 0.5);
+    lp.type = 'lowpass'; lp.frequency.value = 3200;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(0.14, t + 0.12);
+    g.gain.linearRampToValueAtTime(0.1, t + 0.35);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.52);
+    src.connect(bp); bp.connect(lp); lp.connect(g); g.connect(dest);
+    src.start(t, Math.random() * 0.5); src.stop(t + 0.55);
+    for (var i = 0; i < 3; i++) {   // tiny soft grains landing
+      tone(ctx, dest, t + 0.1 + i * 0.12, { f: 1400 + Math.random() * 500, f2: 900, glide: 0.04, peak: 0.02, attack: 0.01, dur: 0.06, lp: 2500 });
+    }
+  };
+  /** Gentle egg crack, ~0.2 s: two tiny soft ticks and a hollow low-passed tap. */
+  Synth.crack = function (ctx, dest, t) {
+    tick(ctx, dest, t, 0.09);
+    tick(ctx, dest, t + 0.045, 0.06);
+    tone(ctx, dest, t, { f: 300, f2: 190, glide: 0.1, peak: 0.1, attack: 0.008, dur: 0.15, lp: 1500 });
+    tone(ctx, dest, t + 0.07, { f: 700, f2: 480, glide: 0.06, peak: 0.04, attack: 0.008, dur: 0.1, lp: 1800 });
+  };
+  /** Soft stirring swish, ~0.3 s: band-passed noise that swells and sweeps up then down. */
+  Synth.stir = function (ctx, dest, t) {
+    var src = ctx.createBufferSource(), bp = ctx.createBiquadFilter(), g = ctx.createGain();
+    src.buffer = noiseBuffer(ctx);
+    bp.type = 'bandpass'; bp.Q.value = 1.1;
+    bp.frequency.setValueAtTime(700, t);
+    bp.frequency.exponentialRampToValueAtTime(1800, t + 0.15);
+    bp.frequency.exponentialRampToValueAtTime(900, t + 0.3);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(0.13, t + 0.12);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.3);
+    src.connect(bp); bp.connect(g); g.connect(dest);
+    src.start(t, Math.random() * 0.5); src.stop(t + 0.32);
+  };
+  /** Soft cushioned stack, ~0.25 s: a muffled low thud with a puff of low-passed noise. */
+  Synth.thump = function (ctx, dest, t) {
+    tone(ctx, dest, t, { f: 190, f2: 100, glide: 0.12, peak: 0.28, attack: 0.012, dur: 0.22, lp: 700 });
+    var src = ctx.createBufferSource(), lp = ctx.createBiquadFilter(), g = ctx.createGain();
+    src.buffer = noiseBuffer(ctx);
+    lp.type = 'lowpass'; lp.frequency.value = 600; lp.Q.value = 0.7;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(0.1, t + 0.015);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.15);
+    src.connect(lp); lp.connect(g); g.connect(dest);
+    src.start(t, Math.random() * 0.5); src.stop(t + 0.17);
+  };
   /** Shop bell: two bright bell strikes, a fifth apart (~1.2 s). */
   Synth.shopBell = function (ctx, dest, t) {
     bell(ctx, dest, t, pent(8) * 2, 0.2, 0.9);             // G6
@@ -844,7 +895,7 @@
     return i;
   }
   var want = { key: 'day', idx: choose('day') };
-  var lastBubble = 0, lastSquish = 0, lastClink = -1e9, lastRustle = -1e9, lastBrush = -1e9, lastWipe = -1e9, stepFlip = false;
+  var lastBubble = 0, lastSquish = 0, lastClink = -1e9, lastRustle = -1e9, lastBrush = -1e9, lastWipe = -1e9, lastStir = -1e9, stepFlip = false;
 
   try {
     var saved = window.localStorage.getItem(MUTE_KEY);
@@ -1129,6 +1180,19 @@
         playSfx(Synth.wipe);
       } catch (e) { /* never throw into the game */ }
     },
+
+    pour: function () { playSfx(Synth.pour); },
+    crack: function () { playSfx(Synth.crack); },
+    /** A soft stirring swish. At most 3 per second. */
+    stir: function () {
+      try {
+        var now = (window.performance && performance.now) ? performance.now() : Date.now();
+        if (now - lastStir < 330) return;
+        lastStir = now;
+        playSfx(Synth.stir);
+      } catch (e) { /* never throw into the game */ }
+    },
+    thump: function () { playSfx(Synth.thump); },
 
     say: function (key) {
       try {

@@ -33,7 +33,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const CALLS = `(() => {
   const S = window.Sound, out = [];
   const run = (n, f) => { try { f(); } catch (e) { out.push(n + ': ' + e.message); } };
-  ['setPlace', 'clipClop', 'door', 'ding', 'squish', 'plop', 'bell', 'munch', 'pop', 'flip', 'giggle', 'boing', 'clink', 'jarPop', 'rustle', 'scurry', 'brush', 'wipe'].forEach((n) => { if (typeof S[n] !== 'function') out.push('missing ' + n); });
+  ['setPlace', 'clipClop', 'door', 'ding', 'squish', 'plop', 'bell', 'munch', 'pop', 'flip', 'giggle', 'boing', 'clink', 'jarPop', 'rustle', 'scurry', 'brush', 'wipe', 'pour', 'crack', 'stir', 'thump'].forEach((n) => { if (typeof S[n] !== 'function') out.push('missing ' + n); });
   run('setPlace', () => { S.setPlace('street'); S.setPlace('bakery'); S.setPlace('stars'); S.setPlace('pond'); S.setPlace('house'); S.setPlace('paint'); S.setPlace('bogus'); S.setPlace(); });
   run('clipClop', () => { for (let i = 0; i < 6; i++) S.clipClop(); });
   run('door', () => { S.door(); });
@@ -386,6 +386,52 @@ test('paint synth voices render quiet and click-free; brush and wipe are rate li
     assert.deepStrictEqual(await page.evaluate(() => {
       const out = [];
       try { Sound.brush(); Sound.brush(-3); Sound.brush(99); Sound.brush('x'); Sound.wipe(); } catch (e) { out.push(e.message); }
+      return out;
+    }), []);
+    assert.deepStrictEqual(errors, []);
+  } finally { await ctx.close(); }
+});
+
+
+test('kitchen synth voices render quiet and click-free; stir is rate limited', async () => {
+  const { page, errors, ctx } = await open();
+  try {
+    const r = await page.evaluate(async () => {
+      const res = {};
+      for (const [name, len] of [['pour', 0.8], ['crack', 0.4], ['stir', 0.5], ['thump', 0.5]]) {
+        if (typeof Sound._synth[name] !== 'function') { res[name] = 'missing'; continue; }
+        const oc = new OfflineAudioContext(1, 44100 * len, 44100);
+        const g = oc.createGain(); g.connect(oc.destination);
+        Sound._synth[name](oc, g, 0.01);
+        const buf = await Promise.race([oc.startRendering(), new Promise((r) => setTimeout(() => r(null), 4000))]);
+        if (!buf) { res[name] = 'timeout'; continue; }
+        const d = buf.getChannelData(0); let p = 0;
+        for (let i = 0; i < d.length; i++) p = Math.max(p, Math.abs(d[i]));
+        res[name] = { peak: p, first: Math.abs(d[0]), last: Math.abs(d[d.length - 1]) };
+      }
+      return res;
+    });
+    for (const k of Object.keys(r)) {
+      assert.notStrictEqual(r[k], 'missing', k + ' missing');
+      if (r[k] === 'timeout') continue;
+      assert.ok(r[k].peak > 0.01, k + ' is silent');
+      assert.ok(r[k].peak < 0.4, k + ' is loud: ' + r[k].peak);
+      assert.ok(r[k].first < 0.01 && r[k].last < 0.01, k + ' clicks');
+    }
+    await page.evaluate(() => Sound.init());
+    for (const [fn, lo, hi] of [['stir', 1, 2], ['pour', 1, 40], ['crack', 1, 40], ['thump', 1, 40]]) {
+      const n = await page.evaluate((f) => {
+        let count = 0; const orig = Sound._synth[f];
+        Sound._synth[f] = function () { count++; };
+        for (let i = 0; i < 30; i++) Sound[f]();
+        Sound._synth[f] = orig;
+        return count;
+      }, fn);
+      assert.ok(n >= lo && n <= hi, fn + ' burst of 30 played ' + n);
+    }
+    assert.deepStrictEqual(await page.evaluate(() => {
+      const out = [];
+      try { Sound.pour(); Sound.crack(); Sound.stir(); Sound.thump(); Sound.pour(1, 2); } catch (e) { out.push(e.message); }
       return out;
     }), []);
     assert.deepStrictEqual(errors, []);
