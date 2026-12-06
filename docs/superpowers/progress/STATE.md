@@ -1,10 +1,10 @@
 # Fairy town: where the work stands
 
-Updated 2026-12-06 (live release).
+Updated 2026-12-06 (Bakery 2 and Christmas live; /next/ retired).
 
-**LIVE since 2026-12-06:** the fairy town replaced the old game at https://gsanchietti.github.io/unicorn/ (release merge `42bbd0a` on `main`, cache `bella-v12`). The preview at `/next/` stays the place to try new work.
+**LIVE since 2026-12-06:** the fairy town replaced the old game at https://gsanchietti.github.io/unicorn/ (release merge `42bbd0a` on `main`, cache `bella-v12`). Since the owner's OK the same day, finished work whose tests pass goes straight to the live game; the `/next/` preview is retired (it redirects to the game).
 
-## Done (branch `town`, preview at https://gsanchietti.github.io/unicorn/next/)
+## Done (branch `town`, live at https://gsanchietti.github.io/unicorn/)
 
 | Step | Plan | Status |
 |---|---|---|
@@ -20,7 +20,9 @@ Updated 2026-12-06 (live release).
 | 7. Painting the wall | `plans/2026-12-01-fairy-town-step7-painting.md` | Published |
 | Owner tweaks: street jump, house sign, shuffled furniture + quicker hiding, full-screen button | `plans/2026-12-06-owner-tweaks.md` | Live |
 | Pond bubbles only on tap; several random songs per place + an original street anthem | (owner requests 2026-12-06) | Live |
-| Bakery 2: recipe, oven, stacked tiers | `plans/2026-12-06-bakery-recipe.md` | Planned, waiting for the owner's go |
+| Bakery 2: recipe, oven, stacked tiers (painted by Fable, kitchen sounds) | `plans/2026-12-06-bakery-recipe.md` | Live (`bella-v13`) |
+| Christmas in December: tree, fireplace and carols in the house; lights, wreaths, snowman on the street | (owner request 2026-12-06) | Live (`bella-v13`) |
+| `/next/` retired; publish straight to the live game | (owner request 2026-12-06) | Live |
 
 `cd tests && npm test` passed 140 of 140 at step 5. The full suite takes over 10 minutes. The live game (`/`, `bella-v4`) is unchanged.
 
@@ -30,15 +32,15 @@ Plan `plans/2026-11-25-fairy-town-step6-house.md`, ledger `progress/2026-11-25-f
 
 ## Next
 
-1. **The owner tries steps 4 to 7 on `/next/` (the painting wall is new).** Open points:
+1. **The owner tries the game on a phone (Bakery 2 and Christmas are new).** Open points:
+   - the bakery measures about 16 ms per frame on tablet sizes in headless Chrome (also before Bakery 2);
    - the octopus's grumpy face (too cross?);
    - the empty sky above Bella in the portrait pond (about 110 px; it comes from the horn-meets-arcs rule);
    - nothing has been heard by ear yet;
    - the lizard looks frog-like, and Bongo is slightly soft in the bakery;
    - the stars have 5 points, but the mural's stars have 6.
 2. **Idea kept for later, not planned:** the pop-up book street (spec "Ideas for later", preview `tools/popup-preview.html`).
-3. **Bakery 2** (recipe, oven, tiers): the plan is ready; start on the owner's go.
-4. **Next live release:** on the owner's explicit go, merge `town` into `main` (see AGENTS.md "Release and preview flow").
+3. **Releases:** finished, tested work is merged into `main` and pushed (see AGENTS.md "Release flow").
 
 ## Execution notes
 
