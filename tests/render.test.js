@@ -334,6 +334,60 @@ test('bakery, phone landscape, with saved cakes in the window', () => open(844, 
   await shot(page, 'bakery-landscape');
 }));
 
+// Kitchen sheet: every ingredient, the recipe card at 0..6, the bowl at 0..6 with the
+// spoon, the tins empty and full, the cake in the oven at its 6 steps, the tiers in 3
+// sizes round and heart, stacked as the scene stacks them, and the tier buttons.
+test('bakery kitchen sheet', () => open(390, 844, async (page) => {
+  const url = await ev(page, () => {
+    const B = window.Bakery, U = 420, dpr = 2;
+    B.build(U, dpr);
+    const c = document.createElement('canvas');
+    c.width = 1500 * dpr; c.height = 1560 * dpr;
+    const g = c.getContext('2d');
+    g.scale(dpr, dpr);
+    g.fillStyle = '#fdeee6'; g.fillRect(0, 0, 1500, 1560);
+    B.INGREDIENTS.forEach((k, i) => { const s = B.ingredient(k); g.drawImage(s.c, 30 + i * 190, 20, s.w * 3, s.h * 3); });
+    B.INGREDIENTS.forEach((k, i) => { const s = B.ingredient(k); g.drawImage(s.c, 1010 + i * 62, 30, s.w, s.h); });
+    B.INGREDIENTS.forEach((k, i) => { const ic = B.icon('shelf:' + k); g.drawImage(ic.c, 1010 + i * 96, 100, 90, 90); });
+    for (let d = 0; d <= 6; d++) { const s = B.recipeCard(d); g.drawImage(s.c, 30 + (d % 3) * 490, 210 + Math.floor(d / 3) * 130, s.w * 1.8, s.h * 1.8); }
+    const small = B.recipeCard(3);
+    g.drawImage(small.c, 520, 480, 229, 229 * small.h / small.w);     // as on a phone
+    const sp = B.spoon();
+    for (let f = 0; f <= 6; f++) { const s = B.bowl(f); g.drawImage(s.c, 20 + f * 205, 620, s.w * 1.6, s.h * 1.6); }
+    g.save(); g.translate(20 + 6 * 205 + 150, 620 + 110); g.rotate(0.35); g.drawImage(sp.c, -sp.w * 0.8, -sp.h * 1.6, sp.w * 1.6, sp.h * 1.6); g.restore();
+    g.drawImage(sp.c, 1440, 600, sp.w * 1.6, sp.h * 1.6);
+    let x = 30;
+    B.TIERS.forEach((k) => {
+      const e = B.pan(k), f = B.pan(k, true);
+      g.drawImage(e.c, x, 830, e.w * 1.5, e.h * 1.5);
+      g.drawImage(f.c, x, 940, f.w * 1.5, f.h * 1.5);
+      x += e.w * 1.5 + 16;
+    });
+    for (let p = 0; p < 6; p++) { const o = B.ovenCake(p / 5); g.drawImage(o.c, 500 + p * 130, 830, o.w * 2.6, o.h * 2.6); }
+    for (let p = 0; p < 6; p++) { const o = B.ovenCake(p / 5); g.drawImage(o.c, 540 + p * 130, 970, o.w, o.h); }
+    const ov = B.sprite('oven'), oc = B.ovenCake(1);
+    g.drawImage(ov.c, 1340, 900, ov.w, ov.h);
+    g.drawImage(oc.c, 1340 + ov.w / 2 - oc.w / 2, 900 + ov.h * 0.62 - oc.h / 2, oc.w, oc.h);
+    // the tiers, alone and stacked on the plate (1, 2 and 3 tiers; 1 tier is the heart)
+    x = 20;
+    B.SHAPES.forEach((shape) => B.TIERS.forEach((size) => { const t = B.tier(size, shape); g.drawImage(t.c, x, 1200 - t.h, t.w, t.h); x += t.w + 14; }));
+    const pl = B.sprite('plate');
+    [1, 2, 3].forEach((n, i) => {
+      const cx = 180 + i * 300, base = 1500;
+      g.drawImage(pl.c, cx - pl.w / 2, base - pl.h, pl.w, pl.h);
+      let y = base - pl.h * 0.5;
+      for (let j = 0; j < n; j++) {
+        const t = B.tier(B.TIERS[j], n === 1 ? 'heart' : 'round');
+        g.drawImage(t.c, cx - t.w / 2, y - t.bot, t.w, t.h);
+        y -= t.bot - t.top;
+      }
+    });
+    [1, 2, 3].forEach((n, i) => { const ic = B.icon('tiers:' + n); g.drawImage(ic.c, 1000 + i * 150, 1300, 130, 130); g.drawImage(ic.c, 1030 + i * 150, 1450, 60, 60); });
+    return c.toDataURL('image/png');
+  });
+  fs.writeFileSync(path.join(OUT, 'bakery-kitchen-sheet.png'), Buffer.from(url.split(',')[1], 'base64'));
+}));
+
 // Bakery sheet: every Bakery sprite, the six tiers plain and with some cream, every
 // topping (as on the cake, and enlarged), the kitchen (ingredients, the recipe card
 // at every step, the bowl at every fill, the spoon, the pans, the cake in the oven),

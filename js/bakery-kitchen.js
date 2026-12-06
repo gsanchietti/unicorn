@@ -40,7 +40,7 @@
  *                                buttons and flying ingredients; stir: the bowl, the
  *                                spoon, the swirl and the ring; pour: the bowl over the
  *                                pans; bake: the full pans going into the oven (T.carry)
- *   Kitchen.drawWall(g)          the recipe card, hung over the window (recipe, stir)
+ *   Kitchen.drawWall(g)          the recipe card, hung across the top of the window (recipe, stir)
  *   Kitchen.card() -> 0..1       how far the card has slid down (0 hidden; reset() hides it)
  *   Kitchen.buttons() -> [{id: 'shelf:<kind>', x, y, r}]   the shelf, in card order
  *   Kitchen.rects() -> {bowl, oven, card, shelf: {kind: {x, y, w, h}}}   on screen now
@@ -53,8 +53,11 @@
  *   0.16 u (0.3 s) and, once tapped, moves over each pan in turn, tipped
  *   the shelf: 5 buttons in one row in the band below the counter (ctY + 0.05 u to
  *   H - max(10, 0.03 M)), r = min(0.1 M, (W - 16) / 11.5, band / 2.3) >= 0.06 M
- *   the card: Bakery.recipeCard, centered on the window, min(0.96 win.w, 0.7 u) wide,
- *   at most 1.1 win.h tall; it slides down when the recipe starts and up after stir
+ *   the card: Bakery.recipeCard, hung across the top of the window: centered on it,
+ *   min(1.15 win.w, 0.62 u) wide, its bottom at 0.42 of the glass, so the saved cakes
+ *   (the lower half of the glass) still show; it moves left and gets smaller (never
+ *   under 0.09 u tall) where it would reach the friend's wish bubble, the star row or
+ *   the top-right buttons; it slides down when the recipe starts and up after stir
  *   the pans: a row on the counter centered at cakeX, biggest on the left
  *   the stir ring: around the bowl's middle, radius 0.62 max(bowl w, h)
  */
@@ -151,9 +154,30 @@
     lay.shelf = KINDS.map(function (kind, i) {
       return { id: 'shelf:' + kind, kind: kind, x: L.W / 2 - row / 2 + 2.3 * r * (i + 0.5), y: (A + B) / 2, r: r };
     });
-    var card = Bakery.recipeCard(0), cw = Math.min(L.win.w * 0.96, u * 0.7), ch = cw * card.h / card.w;
-    if (ch > L.win.h * 1.1) { ch = L.win.h * 1.1; cw = ch * card.w / card.h; }
-    lay.card = { x: L.win.x + L.win.w / 2 - cw / 2, y: L.win.y + L.win.h / 2 - ch / 2, w: cw, h: ch };
+    // The card hangs across the top of the window, above the saved cakes (they stand
+    // in the lower half of the glass). It stays clear of the friend's wish bubble (the
+    // scene's bubblePos(), with the friend sitting: the card moves left, at most a
+    // quarter of the window, then shrinks), of the star row (top left: the scene's 10
+    // slots) and of #fullscreen, #home and #mute (the top right 216 x 84 px): it
+    // shrinks to fit below them, down to 0.09 u tall, and only then moves down.
+    var card = Bakery.recipeCard(0), ar = card.h / card.w, cw = Math.min(L.win.w * 1.15, card.w), ch = cw * ar;
+    var bottom = L.win.y + L.win.h * 0.42, x0 = L.win.x + L.win.w / 2 - cw / 2, cap = Infinity, safe = 4;
+    var stoolX = L.W - Math.max(0.14 * L.W, 0.14 * u), by = L.ctY - 0.4 * u, bx = stoolX - 0.12 * u;
+    if (by - 0.28 * u < 90) bx = Math.min(bx, L.W - 170 - 0.14 * u);
+    var bk = Math.max(0.5, Math.min(1, (by - 6) / (0.28 * u)));
+    if (bottom > by - 0.28 * u * bk && bottom - ch < by) cap = bx - 0.14 * u * bk - 0.015 * u;
+    if (x0 + cw > cap) {
+      x0 = Math.max(8, L.win.x - 0.25 * L.win.w, cap - cw);
+      cw = Math.min(cw, cap - x0); ch = cw * ar;
+    }
+    var step = Math.min(Math.max(10, Math.min(17, L.M * 0.03)) * 2.5, Math.max(100, L.W - 182) / 10);
+    if (x0 + cw > L.W - 216) safe = 84;
+    if (x0 < 12 + 10 * step + 6) safe = Math.max(safe, 14 + step * 0.8 + 4);
+    if (bottom - ch < safe) {
+      var ch2 = Math.max(u * 0.09, bottom - safe), cw2 = ch2 / ar;
+      if (cw2 < cw) { x0 += (cw - cw2) * (cap < Infinity ? 1 : 0.5); cw = cw2; ch = ch2; }
+    }
+    lay.card = { x: x0, y: Math.max(safe, bottom - ch), w: cw, h: ch };
     var gr = Math.round(r * 1.5);
     glow = Art.makeCanvas(2 * gr * L.DPR, 2 * gr * L.DPR);
     var g = glow.getContext('2d');
