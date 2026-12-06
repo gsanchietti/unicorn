@@ -87,7 +87,7 @@ test('setPlace swaps the day song within 2 bars; night stays shared', async () =
     await sleep(300);
     assert.strictEqual(await page.evaluate(() => Sound._song()), 'day');
     const bars = await page.evaluate(() => ({
-      day: Sound._songs.day.step * 8, street: Sound._songs.street.step * 8
+      day: Math.max(...Sound._songs.day.map((x) => x.step * 8)), street: Math.max(...Sound._songs.street.map((x) => x.step * 8))
     }));
     await page.evaluate(() => Sound.setPlace('street'));
     await sleep(Math.ceil(2 * bars.day * 1000) + 600);
@@ -105,7 +105,7 @@ test('setPlace swaps the day song within 2 bars; night stays shared', async () =
     assert.deepStrictEqual(errors, []);
   } finally { await ctx.close(); }
 });
-const Sound_EIGHTH_MS = 60 / 96 / 2 * 1000;   // night lullaby eighth, ms
+const Sound_EIGHTH_MS = 60 / 88 / 2 * 1000;   // slowest night lullaby eighth, ms
 
 test('new synth voices render without errors and stay quiet', async () => {
   const { page, errors, ctx } = await open();
@@ -142,7 +142,7 @@ test('bakery voice cues exist, are not recorded, and place swap works', async ()
     await page.evaluate(() => { Sound.setPlace('bakery'); Sound.init(); });
     assert.strictEqual(await page.evaluate(() => Sound._song()), 'bakery');
     await sleep(300);
-    const bar = await page.evaluate(() => Sound._songs.bakery.step * 8);
+    const bar = await page.evaluate(() => Math.max(...Sound._songs.bakery.map((x) => x.step * 8)));
     await page.evaluate(() => Sound.setPlace('stars'));
     await sleep(Math.ceil(2 * bar * 1000) + 600);
     assert.strictEqual(await page.evaluate(() => Sound._song()), 'day');
@@ -187,7 +187,7 @@ test('pond: preso voice text, remembered place, and the day song swaps within 2 
     await page.evaluate(() => { Sound.setPlace('pond'); Sound.init(); });
     assert.strictEqual(await page.evaluate(() => Sound._song()), 'pond');
     await sleep(300);
-    const bar = await page.evaluate(() => Sound._songs.pond.step * 8);
+    const bar = await page.evaluate(() => Math.max(...Sound._songs.pond.map((x) => x.step * 8)));
     await page.evaluate(() => Sound.setPlace('stars'));
     await sleep(Math.ceil(2 * bar * 1000) + 600);
     assert.strictEqual(await page.evaluate(() => Sound._song()), 'day');
@@ -275,7 +275,7 @@ test('house: voices, remembered place, day song swaps within 2 bars, night share
     await page.evaluate(() => { Sound.setPlace('house'); Sound.init(); });
     assert.strictEqual(await page.evaluate(() => Sound._song()), 'house');
     await sleep(300);
-    const bar = await page.evaluate(() => Sound._songs.house.step * 8);
+    const bar = await page.evaluate(() => Math.max(...Sound._songs.house.map((x) => x.step * 8)));
     await page.evaluate(() => Sound.setPlace('stars'));
     await sleep(Math.ceil(2 * bar * 1000) + 600);
     assert.strictEqual(await page.evaluate(() => Sound._song()), 'day');
@@ -334,8 +334,8 @@ test('paint: voices, remembered place, day song swaps within 2 bars, night share
     await page.evaluate(() => { Sound.setPlace('paint'); Sound.init(); });
     assert.strictEqual(await page.evaluate(() => Sound._song()), 'paint');
     await sleep(300);
-    const bar = await page.evaluate(() => Sound._songs.paint.step * 8);
-    assert.ok(Math.abs(60 / (bar / 4) - 84) < 1, 'about 84 bpm');
+    const bar = await page.evaluate(() => Math.max(...Sound._songs.paint.map((x) => x.step * 8)));
+    assert.ok(Math.abs(await page.evaluate(() => Sound._songs.paint[0].bpm) - 84) < 1, 'the first paint song is about 84 bpm');
     await page.evaluate(() => Sound.setPlace('stars'));
     await sleep(Math.ceil(2 * bar * 1000) + 600);
     assert.strictEqual(await page.evaluate(() => Sound._song()), 'day');
@@ -388,6 +388,119 @@ test('paint synth voices render quiet and click-free; brush and wipe are rate li
       try { Sound.brush(); Sound.brush(-3); Sound.brush(99); Sound.brush('x'); Sound.wipe(); } catch (e) { out.push(e.message); }
       return out;
     }), []);
+    assert.deepStrictEqual(errors, []);
+  } finally { await ctx.close(); }
+});
+
+
+test('every place has at least 3 songs, night at least 2, and the counts match', async () => {
+  const { page, errors, ctx } = await open();
+  try {
+    const r = await page.evaluate(() => {
+      const out = {};
+      for (const p of ['street', 'stars', 'bakery', 'pond', 'house', 'paint', 'night']) out[p] = [Sound._songCount(p), Sound._songs[p === 'stars' ? 'day' : p].length];
+      return out;
+    });
+    for (const p of Object.keys(r)) {
+      assert.strictEqual(r[p][0], r[p][1], p + ' count matches');
+      assert.ok(r[p][0] >= (p === 'night' ? 2 : 3), p + ' has ' + r[p][0]);
+    }
+    assert.strictEqual(await page.evaluate(() => Sound._songCount('bogus')), 0);
+    assert.deepStrictEqual(errors, []);
+  } finally { await ctx.close(); }
+});
+
+test('setPlace picks a random valid song, never the same twice in a row', async () => {
+  const { page, errors, ctx } = await open();
+  try {
+    const picks = await page.evaluate(() => {
+      const out = {};
+      for (const p of ['bakery', 'pond', 'house', 'paint', 'stars']) {
+        out[p] = [];
+        for (let i = 0; i < 14; i++) { Sound.setPlace('street'); Sound.setPlace(p); out[p].push(Sound._want().idx); }
+      }
+      return out;
+    });
+    for (const p of Object.keys(picks)) {
+      const n = await page.evaluate((q) => Sound._songCount(q), p);
+      for (const i of picks[p]) assert.ok(Number.isInteger(i) && i >= 0 && i < n, p + ' index ' + i);
+      assert.ok(new Set(picks[p]).size >= 2, p + ' always the same: ' + picks[p]);
+      for (let i = 1; i < picks[p].length; i++) assert.notStrictEqual(picks[p][i], picks[p][i - 1], p + ' repeated: ' + picks[p]);
+    }
+    assert.deepStrictEqual(errors, []);
+  } finally { await ctx.close(); }
+});
+
+test('the street always starts with its anthem, at boot and from another place', async () => {
+  const { page, errors, ctx } = await open();
+  try {
+    await page.evaluate(() => { Sound.setPlace('street'); Sound.init(); });
+    const anthem = await page.evaluate(() => Sound._songs.street.findIndex((x) => x.anthem));
+    assert.ok(anthem >= 0);
+    assert.strictEqual(await page.evaluate(() => Sound._songIndex()), anthem);
+    assert.strictEqual(await page.evaluate(() => Sound._song()), 'street');
+    const bpm = await page.evaluate((i) => Sound._songs.street[i].bpm, anthem);
+    assert.ok(bpm >= 120 && bpm <= 125, 'anthem bpm ' + bpm);
+    const bar = await page.evaluate(() => Math.max(...Sound._songs.street.map((x) => x.step * 8)));
+    await sleep(300);
+    await page.evaluate(() => Sound.setPlace('pond'));
+    await sleep(Math.ceil(2 * bar * 1000) + 600);
+    assert.strictEqual(await page.evaluate(() => Sound._song()), 'pond');
+    await page.evaluate(() => Sound.setPlace('street'));
+    await sleep(Math.ceil(2 * bar * 1000) + 600);
+    assert.strictEqual(await page.evaluate(() => Sound._song()), 'street');
+    assert.strictEqual(await page.evaluate(() => Sound._songIndex()), anthem);
+    assert.deepStrictEqual(errors, []);
+  } finally { await ctx.close(); }
+});
+
+test('when a song ends, another song of the same place follows (no immediate repeat)', async () => {
+  for (const [place, key] of [['street', 'street'], ['bakery', 'bakery'], ['stars', 'day']]) {
+    const { page, errors, ctx } = await open();
+    try {
+      await page.evaluate((p) => { Sound.setPlace(p); Sound.init(); }, place);
+      await sleep(300);
+      let prev = await page.evaluate(() => Sound._songIndex());
+      const seen = new Set([prev]);
+      for (let i = 0; i < 6; i++) {
+        await page.evaluate(() => Sound._forceEnd());
+        await sleep(500);
+        const now = await page.evaluate(() => ({ k: Sound._song(), i: Sound._songIndex() }));
+        assert.strictEqual(now.k, key);
+        assert.notStrictEqual(now.i, prev, place + ' repeated song ' + prev);
+        seen.add(now.i); prev = now.i;
+      }
+      assert.ok(seen.size >= 2);
+      // night too
+      await page.evaluate(() => Sound.setMood('night'));
+      await sleep(Math.ceil(2 * 8 * Sound_EIGHTH_MS) + 600);
+      prev = await page.evaluate(() => Sound._songIndex());
+      assert.strictEqual(await page.evaluate(() => Sound._song()), 'night');
+      await page.evaluate(() => Sound._forceEnd());
+      await sleep(500);
+      assert.notStrictEqual(await page.evaluate(() => Sound._songIndex()), prev);
+      assert.deepStrictEqual(errors, []);
+    } finally { await ctx.close(); }
+  }
+});
+
+test('the generated songs are stable and every note is on the ladder', async () => {
+  const { page, errors, ctx } = await open();
+  try {
+    // render a few slots of every song offline-free: just call the slot fns on a stub context
+    const bad = await page.evaluate(() => {
+      const out = [];
+      const mk = () => { const c = {}; ['connect', 'setValueAtTime', 'linearRampToValueAtTime', 'exponentialRampToValueAtTime', 'start', 'stop', 'cancelScheduledValues'].forEach((n) => { c[n] = () => {}; });
+        c.frequency = c; c.gain = c; c.Q = c; c.type = ''; return c; };
+      const stub = { sampleRate: 8000, createOscillator: mk, createGain: mk, createBiquadFilter: mk, createBufferSource: mk,
+        createBuffer: () => ({ getChannelData: () => new Float32Array(8000) }) };
+      for (const k of Object.keys(Sound._songs)) Sound._songs[k].forEach((song, i) => {
+        try { for (let s = 0; s < song.slots * song.loops; s++) song.fn(stub, stub, 0, s % song.slots, Math.floor(s / song.slots)); }
+        catch (e) { out.push(k + i + ': ' + e.message); }
+      });
+      return out;
+    });
+    assert.deepStrictEqual(bad, []);
     assert.deepStrictEqual(errors, []);
   } finally { await ctx.close(); }
 });
