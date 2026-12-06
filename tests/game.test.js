@@ -1441,68 +1441,68 @@ test('friend sizes stay right across scenes', () => single(async ({ page }) => {
 // ---------------------------------------------------------------- preview next to the live game
 // The live game (main) and the preview (main's next/) share one origin. Each must keep
 // its own service worker and cache, and the preview must not touch the live save data.
-// The folder is the `main` worktree (override with MAIN_WORKTREE) with next/ inside.
+// The test builds that site in a temp folder (the game at the root, next/ by publish-preview.sh).
 
-const MAIN_DIR = process.env.MAIN_WORKTREE || path.resolve(__dirname, '..', '.worktrees', 'main');
-
-test('live game and preview stay separate', async (t) => {
-  if (!require('fs').existsSync(path.join(MAIN_DIR, 'index.html'))) {
-    t.skip('main worktree not found at ' + MAIN_DIR + ' (git worktree add .worktrees/main main, or set MAIN_WORKTREE)');
-    return;
+test('live game and preview stay separate', async () => {
+  // Build what main will serve: the game at the root (the live game) and a copy
+  // in next/ (the preview), both with the same sw.js, which picks its cache
+  // series from its scope: 'bella-v<N>' at the root, 'bella-next-<N>' in next/.
+  const fs = require('fs'), os = require('os'), cp = require('child_process');
+  const ROOT = path.resolve(__dirname, '..');
+  const site = fs.mkdtempSync(path.join(os.tmpdir(), 'bella-site-'));
+  for (const f of ['index.html', 'style.css', 'manifest.webmanifest', 'sw.js', 'js', 'assets/icons', 'assets/fonts']) {
+    fs.cpSync(path.join(ROOT, f), path.join(site, f), { recursive: true });
   }
-  const srv = await startServer(MAIN_DIR);
-  // openGame() waits for the new __bella.scene, which the live game lacks, so open the page by hand.
+  cp.execFileSync('sh', [path.join(ROOT, 'tools/publish-preview.sh'), ROOT, site]);
+  const n = /VERSION = (\d+)/.exec(fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8'))[1];
+  const srv = await startServer(site);
   const ctx = await browser.createBrowserContext();
   const page = await ctx.newPage();
-  const g = { page, ctx, errors: [] };
-  page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') g.errors.push('console.' + m.type() + ': ' + m.text()); });
-  page.on('pageerror', (e) => g.errors.push('pageerror: ' + e.message));
+  const errors = [];
+  page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') errors.push('console.' + m.type() + ': ' + m.text()); });
+  page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
   await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
-  const ready = async () => {
+  const controlled = async () => {
     await ev(page, () => navigator.serviceWorker.ready.then(() => true));
     await page.reload({ waitUntil: 'load' });
-    await page.waitForFunction(() => window.__bella, { timeout: 3000 });
+    await page.waitForFunction(() => window.__bella && window.__bella.scene && navigator.serviceWorker.controller, { timeout: 5000 });
   };
-  const swUrl = () => ev(page, () => navigator.serviceWorker.controller && navigator.serviceWorker.controller.scriptURL);
+  const swUrl = () => ev(page, () => navigator.serviceWorker.controller.scriptURL);
   try {
-    // Live game at /.
+    // A phone that had the old live game: its cache is 'bella-v4', and the best score is saved.
     await page.goto(srv.url, { waitUntil: 'load' });
-    await ready();
-    assert.ok((await swUrl() || '').endsWith('/sw.js') && !(await swUrl()).includes('/next/'), 'live sw: ' + await swUrl());
-    assert.strictEqual(await ev(page, () => typeof window.Core), 'undefined', 'live game has no Core');
-    assert.ok(await ev(page, () => !!window.__bella.st), 'live game has __bella.st');
-    await ev(page, () => localStorage.setItem('bella.best', '77'));
+    await ev(page, () => caches.open('bella-v4').then(() => localStorage.setItem('bella.best', '77')));
 
-    // Preview at /next/.
+    // The preview first (its cache must survive the live worker's cleanup later).
     await page.goto(srv.url + 'next/', { waitUntil: 'load' });
-    await page.waitForFunction(() => window.__bella && window.__bella.scene, { timeout: 3000 });
-    await ready();
-    await page.waitForFunction(() => window.__bella && window.__bella.scene, { timeout: 3000 });
-    assert.ok((await swUrl() || '').endsWith('/next/sw.js'), 'preview sw: ' + await swUrl());
-    assert.strictEqual(await ev(page, () => typeof window.Core), 'object', 'preview has Core');
-    await play(g);
-    await ev(page, () => window.__bella.stars.addPoints(5));
+    await controlled();
+    assert.ok((await swUrl()).endsWith('/next/sw.js'), 'preview sw: ' + await swUrl());
 
-    // Both caches exist (their names are read from the two sw.js files).
-    const swVersion = (f) => /VERSION = '([^']+)'/.exec(require('fs').readFileSync(path.join(MAIN_DIR, f), 'utf8'))[1];
+    // The live game at /: the new game, its own worker and cache; the old cache is gone.
+    await page.goto(srv.url, { waitUntil: 'load' });
+    await controlled();
+    assert.ok(!(await swUrl()).includes('/next/'), 'live sw: ' + await swUrl());
+    assert.strictEqual(await ev(page, () => typeof window.Core), 'object', 'the live game is the new game');
+    await waitFor(page, () => caches.keys().then((k) => k.indexOf('bella-v4') === -1), 5000);
     const keys = await ev(page, () => caches.keys());
-    assert.ok(keys.includes(swVersion('sw.js')) && keys.includes(swVersion('next/sw.js')), 'caches: ' + keys);
-
-    // Shared localStorage: the preview must not reset the live best score.
+    assert.ok(keys.includes('bella-v' + n) && keys.includes('bella-next-' + n), 'caches: ' + keys);
+    assert.ok(!keys.includes('bella-v4'), 'old live cache deleted: ' + keys);
+    // The live game keeps the old best score and seeds the star total from it.
     assert.strictEqual(await ev(page, () => localStorage.getItem('bella.best')), '77');
+    assert.strictEqual(await ev(page, () => window.Core.stars()), 77);
 
-    // Offline: both still reload.
+    // Offline: both still load, each from its own cache.
     await page.setOfflineMode(true);
     await page.goto(srv.url + 'next/', { waitUntil: 'load' });
-    assert.strictEqual(await ev(page, () => typeof window.Characters), 'object', 'preview offline');
-    assert.strictEqual(await ev(page, () => typeof window.Core), 'object');
+    await page.waitForFunction(() => window.__bella && window.__bella.scene, { timeout: 5000 });
     await page.goto(srv.url, { waitUntil: 'load' });
-    await page.waitForFunction(() => window.__bella, { timeout: 3000 });
-    assert.strictEqual(await ev(page, () => typeof window.Core), 'undefined', 'live offline still old game');
-    assert.ok(await ev(page, () => !!window.__bella.st));
+    await page.waitForFunction(() => window.__bella && window.__bella.scene, { timeout: 5000 });
     assert.strictEqual(await ev(page, () => localStorage.getItem('bella.best')), '77');
-    assert.deepStrictEqual(g.errors.filter((e) => !/ERR_INTERNET_DISCONNECTED/.test(e)), []);
-  } finally { await g.ctx.close(); await srv.close(); }
+    assert.deepStrictEqual(errors.filter((e) => !/ERR_INTERNET_DISCONNECTED/.test(e)), []);
+  } finally {
+    await ctx.close(); await srv.close();
+    fs.rmSync(site, { recursive: true, force: true });
+  }
 });
 
 // ---------------------------------------------------------------- the painted wall

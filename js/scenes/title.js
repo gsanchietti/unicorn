@@ -47,7 +47,8 @@
     var pb = playButton(), r = pb.r, cx = pb.x, cy = pb.y;
     Art.drawPlayButton(g, cx, cy, r, t);
     if (best > 0) {
-      var big = Math.floor(best / 10), small = best % 10;
+      // capped so a huge saved best can't stall the start page drawing
+      var big = Math.min(Math.floor(best / 10), 30), small = best % 10;
       var medR = M * 0.05, y = cy + r + M * 0.1 + medR;
       var bigR = M * 0.032, smR = M * 0.019;
       var items = big + small;
