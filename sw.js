@@ -33,6 +33,7 @@ var FILES = [
   'js/backdrop.js',
   'js/scenes/title.js',
   'js/scenes/street.js',
+  'js/bakery-kitchen.js',
   'js/scenes/bakery.js',
   'js/scenes/pond.js',
   'js/scenes/house.js',

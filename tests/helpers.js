@@ -78,7 +78,7 @@ async function playStars(page) {
 }
 
 // Start page -> street -> through the bakery door, until the first friend has sat
-// down and the shape buttons are up (mode 'pick'). Bella is put at the bakery door
+// down and the tier buttons are up (mode 'tiers'). Bella is put at the bakery door
 // first, so the test doesn't wait for the long walk (the street's fade-in must be
 // over, or Core.go() would be dropped).
 async function playBakery(page) {
@@ -91,7 +91,41 @@ async function playBakery(page) {
     b.st.x = p.x;
     b.enter('bakery');
   });
-  await wait(() => window.__bella.scene() === 'bakery' && window.__bella.bakery.st.mode === 'pick');
+  await wait(() => window.__bella.scene() === 'bakery' && window.__bella.bakery.st.mode === 'tiers');
+}
+
+// In the bakery's 'tiers' mode: bakes a cake of n tiers (1..3) through real taps at
+// the places the hook reports: the tiers:n button, the six shelf taps in recipe order,
+// circles in the bowl until the stir ring is full, the bowl, then the oven once the
+// cake is golden. Returns when the stacked cake is ready to decorate (mode 'decorate').
+async function bakeCake(page, n) {
+  const wait = (fn, ...a) => page.waitForFunction(fn, { timeout: 15000, polling: 50 }, ...a);
+  const at = (fn, ...a) => page.evaluate(fn, ...a);
+  const b = await at((id) => window.__bella.bakery.buttons().find((q) => q.id === id), 'tiers:' + n);
+  if (!b) throw new Error('no tiers:' + n + ' button');
+  await page.mouse.click(b.x, b.y);
+  await wait(() => window.__bella.bakery.st.mode === 'recipe');
+  const recipe = await at(() => window.Kitchen.RECIPE.slice());
+  for (const kind of recipe) {
+    const q = await at((k) => window.__bella.bakery.buttons().find((x) => x.id === 'shelf:' + k), kind);
+    await page.mouse.click(q.x, q.y);
+  }
+  await wait(() => window.__bella.bakery.st.mode === 'stir');
+  const bowl = await at(() => window.__bella.bakery.kitchenRects().bowl);
+  const cx = bowl.x + bowl.w / 2, cy = bowl.y + bowl.h / 2, r = Math.min(bowl.w, bowl.h) * 0.35;
+  await page.mouse.move(cx + r, cy);
+  await page.mouse.down();
+  for (let i = 1; i <= 200 && await at(() => window.__bella.bakery.st.mode === 'stir'); i++) {
+    await page.mouse.move(cx + r * Math.cos(i * Math.PI / 6), cy + r * Math.sin(i * Math.PI / 6));
+  }
+  await page.mouse.up();
+  await wait(() => window.__bella.bakery.st.mode === 'pour');
+  const bw = await at(() => window.__bella.bakery.kitchenRects().bowl);
+  await page.mouse.click(bw.x + bw.w / 2, bw.y + bw.h / 2);
+  await wait(() => window.__bella.bakery.st.mode === 'bake' && window.__bella.bakery.st.ovenReady);
+  const ov = await at(() => window.__bella.bakery.kitchenRects().oven);
+  await page.mouse.click(ov.x + ov.w / 2, ov.y + ov.h / 2);
+  await wait(() => window.__bella.bakery.st.mode === 'decorate');
 }
 
 // Start page -> street -> into the bubble pond, flying (mode 'fly'). Bella is put at
@@ -145,4 +179,4 @@ async function playPaint(page, pic) {
   }
 }
 
-module.exports = { startServer, launch, openGame, scene, tapPlay, playStars, playBakery, playPond, playHouse, playPaint, hold };
+module.exports = { startServer, launch, openGame, scene, tapPlay, playStars, playBakery, bakeCake, playPond, playHouse, playPaint, hold };

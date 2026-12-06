@@ -43,17 +43,47 @@
  *       'wishBubble'  0.28 u x 0.28 u, a thought bubble with its tail at the anchor
  *                     (pointing down to the friend's head). The scene draws the wished
  *                     topping centered 0.6 h above the anchor, 0.5 h across.
- *   Bakery.cakeBase(shape) -> {c, w, h, clip(g)}
- *                               shape 'round' (0.36 u x 0.3 u), 'heart' (0.36 u x 0.32 u),
- *                               'tall' (0.3 u x 0.4 u): the plain sponge cake on its
- *                               plate, as seen from the front, plate at the bottom.
- *                               clip(g) begins a path, adds the cake's top and sides
- *                               (not the plate) in the base's own PIXEL space
- *                               (0..c.width, 0..c.height) under g's current transform,
- *                               and calls g.clip(). The caller wraps it in
- *                               save()/restore(). The scene copies c into the cake's
- *                               own canvas and stamps the cream there, clipped by it;
- *                               it also hit-tests taps with it (isPointInPath).
+ *       'plate'       0.46 u x 0.1 u, the cake plate on the counter; the bottom tier's
+ *                     bottom center sits 0.5 h above its anchor.
+ *   Bakery.tier(size, shape) -> {c, w, h, clip(g), top, bot}
+ *                               one plain sponge tier seen from the front, size 'big'
+ *                               (0.368 u wide), 'mid' (0.288 u), 'small' (0.218 u), shape
+ *                               'round' or 'heart' (the scene makes a 1-tier cake a heart).
+ *                               Round: 0.208 u, 0.182 u, 0.158 u tall. top and bot are CSS px
+ *                               from the canvas top: bot the bottom face's center (it sits
+ *                               on the plate, or on the top face of the tier below), top
+ *                               the top face's center (where the next tier's bot goes).
+ *                               clip(g) begins a path, adds the tier's top and sides in
+ *                               the tier's own PIXEL space (0..c.width, 0..c.height) under
+ *                               g's current transform, and calls g.clip(). The caller wraps
+ *                               it in save()/restore(). The scene copies c into each tier's
+ *                               own canvas and stamps the cream there, clipped by it; it
+ *                               also hit-tests taps with it (isPointInPath).
+ * The kitchen (PLACEHOLDERS: simple round shapes, to be repainted behind this API):
+ *   Bakery.ingredient(kind) -> {c, w, h}
+ *                               CENTERED, 0.13 u square. kind 'flour'|'sugar'|'egg'|'milk'|
+ *                               'butter' (Bakery.INGREDIENTS, in recipe-card order).
+ *   Bakery.recipeCard(done) -> {c, w, h}
+ *                               the picture recipe, 0.62 u x 0.17 u: 5 slots in a row
+ *                               (flour, sugar, two eggs, milk, butter) and under each
+ *                               picture a star; the first `done` (0..6) stars are filled
+ *                               (one per step: the egg slot has two). All 7 are cached.
+ *                               The scene scales it to fit over the window.
+ *   Bakery.bowl(fill) -> {c, w, h, rim, rx}
+ *                               the mixing bowl from the front, 0.3 u x 0.24 u, ANCHORED
+ *                               AT BOTTOM CENTER; fill 0..6 (the batter after each step,
+ *                               rising above the rim; all cached). rim: CSS px from the
+ *                               top to the rim's center; rx: the rim's half width.
+ *   Bakery.spoon() -> {c, w, h} a wooden spoon standing up, 0.06 u x 0.24 u, its tip at
+ *                               the bottom center (the scene turns it around that point).
+ *   Bakery.pan(size, full) -> {c, w, h}
+ *                               a round cake pan, bottom center, size 'big' (0.25 u wide),
+ *                               'mid' (0.2 u), 'small' (0.15 u); full: batter on top.
+ *   Bakery.ovenCake(p) -> {c, w, h}
+ *                               the oven's round window with the cake inside, CENTERED on
+ *                               the oven door (0.38 h above the oven's anchor), a hair
+ *                               smaller than the window so the oven's ink ring shows;
+ *                               p 0..1 from batter to risen and golden (6 steps cached).
  *   Bakery.creamStamp(color) -> {c, r}
  *                               a soft round blob of cream, radius r CSS px (c is
  *                               2r x 2r at DPR). color 'pink'|'choc'|'lemon'|'mint'.
@@ -65,9 +95,11 @@
  *   Bakery.icon(id) -> {c, r}
  *                               a round button face of radius r = 0.1 u (c is 2r x 2r at
  *                               DPR, the disc filling it), drawn scaled to the button's
- *                               radius (about 0.06..0.09 min(W, H)). id: 'shape:<shape>',
- *                               'cream:<color>', 'top:<kind>', 'bell'.
- *   Bakery.SHAPES, Bakery.CREAMS, Bakery.TOPPINGS   the lists above, in button order
+ *                               radius (about 0.06..0.1 min(W, H)). id: 'tiers:1|2|3' (a
+ *                               stack of 1, 2 or 3 tiers; one tier is the heart),
+ *                               'shelf:<ingredient>', 'cream:<color>', 'top:<kind>', 'bell'.
+ *   Bakery.SHAPES ['round', 'heart'], Bakery.TIERS ['big', 'mid', 'small'],
+ *   Bakery.INGREDIENTS, Bakery.CREAMS, Bakery.TOPPINGS   the lists above, in button order
  */
 (function () {
   'use strict';
@@ -75,7 +107,7 @@
   var Art = window.Art, PAL = Art.PAL;
   var TAU = Math.PI * 2;
 
-  var SHAPES = ['round', 'heart', 'tall'];
+  var SHAPES = ['round', 'heart'];
   var CREAMS = ['pink', 'choc', 'lemon', 'mint'];
   var TOPPINGS = ['strawberry', 'chocdrop', 'sprinkles', 'flower', 'star', 'candle'];
   var COUNTER = 0.62;
@@ -554,9 +586,12 @@
     return s;
   }
 
-  // ------------------------------------------------------------------ cakes
-  var CAKE = { round: [0.36, 0.3], heart: [0.36, 0.32], tall: [0.3, 0.4] };
-  // one tier seen from the front: adds its outline to the current path
+  // ------------------------------------------------------------------ tiers
+  // [rx, ry, side] in u: the half width, the half height of the top and bottom
+  // ellipses and the side's height of a round tier seen from the front
+  var TIER = { big: [0.17, 0.04, 0.1], mid: [0.13, 0.032, 0.09], small: [0.095, 0.025, 0.08] };
+  var TIERS = ['big', 'mid', 'small'];
+  // one round tier seen from the front: adds its outline to the current path
   function tierSub(g, cx, top, bot, rx, ry) {
     g.moveTo(cx - rx, top);
     g.ellipse(cx, top, rx, ry, 0, Math.PI, TAU);
@@ -564,98 +599,271 @@
     g.ellipse(cx, bot, rx, ry, 0, 0, Math.PI);
     g.closePath();
   }
-  // The measures of a cake in a base of w x h CSS px.
-  function cakeGeom(shape, w, h) {
-    if (shape === 'round') return { tiers: [[w / 2, h * 0.19, h * 0.8, w * 0.43, h * 0.1]], plate: [h * 0.865, w * 0.495, h * 0.115] };
-    if (shape === 'tall') {
-      return {
-        tiers: [[w / 2, h * 0.56, h * 0.855, w * 0.44, h * 0.07], [w / 2, h * 0.13, h * 0.56, w * 0.3, h * 0.048]],
-        plate: [h * 0.9, w * 0.495, h * 0.085]
-      };
+  // The measures of a tier, in CSS px of its canvas.
+  function tierGeom(size, shape) {
+    var q = TIER[size], m = u * 0.014, rx = q[0] * u, ry = q[1] * u, sd = q[2] * u;
+    if (shape === 'heart') {
+      var hw = 2 * rx, hh = hw * 0.66, dep = sd * 0.5;
+      return { heart: true, m: m, w: hw + 2 * m, h: hh + dep + 2 * m, cx: m + rx, hw: hw, hh: hh, dep: dep,
+        top: m + hh * 0.45, bot: m + dep + hh * 0.62 };
     }
-    return { heart: [w / 2, h * 0.03, w * 0.9, h * 0.72, h * 0.1], plate: [h * 0.7, w * 0.495, h * 0.27] };
+    return { m: m, w: 2 * rx + 2 * m, h: 2 * ry + sd + 2 * m, cx: m + rx, rx: rx, ry: ry, top: m + ry, bot: m + ry + sd };
   }
-  // the cake's outline (top and sides, not the plate) in CSS px of a base w x h,
-  // scaled by k: sub-paths of the same winding, so their union fills and clips solid
-  function cakePath(g, shape, w, h, k) {
-    var G = cakeGeom(shape, w, h), i;
+  // the tier's outline (top and sides) in CSS px, scaled by k
+  function tierPath(g, G, k) {
     g.save(); g.scale(k, k);
     if (G.heart) {
-      heartSub(g, G.heart[0], G.heart[1], G.heart[2], G.heart[3]);
-      heartSub(g, G.heart[0], G.heart[1] + G.heart[4], G.heart[2], G.heart[3]);
-    } else {
-      for (i = 0; i < G.tiers.length; i++) tierSub(g, G.tiers[i][0], G.tiers[i][1], G.tiers[i][2], G.tiers[i][3], G.tiers[i][4]);
-    }
+      heartSub(g, G.cx, G.m, G.hw, G.hh);
+      heartSub(g, G.cx, G.m + G.dep, G.hw, G.hh);
+    } else tierSub(g, G.cx, G.top, G.bot, G.rx, G.ry);
     g.restore();
   }
-  function cakeBase(shape) {
-    var sz = CAKE[shape], s = paint(sz[0] * u, sz[1] * u), w = s.w, h = s.h;
-    var G = cakeGeom(shape, w, h);
-    // the plate: white, a blue line inside its rim
-    piece(s, function (g) { ell(g, w / 2, G.plate[0], G.plate[1], G.plate[2]); }, C.plate, C.plateDeep, {
-      ink: 0.9, grain: 0.5,
-      over: function (g) {
-        g.strokeStyle = 'rgba(98,174,214,0.7)'; g.lineWidth = lw(0.6);
-        g.beginPath(); g.ellipse(w / 2, G.plate[0], G.plate[1] * 0.9, G.plate[2] * 0.82, 0, 0, TAU); g.stroke();
-      }
-    });
-    function all(g) { g.beginPath(); cakePath(g, shape, w, h, 1); }
+  function tier(size, shape) {
+    var G = tierGeom(size, shape), s = paint(G.w, G.h), w = s.w, h = s.h;
+    function all(g) { g.beginPath(); tierPath(g, G, 1); }
     piece(s, all, C.sponge, C.spongeDeep, {
       around: true, ink: 1,
       inside: function (g) {
-        var i, t;
         if (G.heart) {
-          var q = G.heart;
           g.fillStyle = '#eec483'; g.fillRect(0, 0, w, h);                  // the side
           g.fillStyle = C.filling;
-          g.beginPath(); heartSub(g, q[0], q[1] + q[4] * 0.62, q[2], q[3]); g.fill();
+          g.beginPath(); heartSub(g, G.cx, G.m + G.dep * 0.62, G.hw, G.hh); g.fill();
           g.fillStyle = '#eec483';
-          g.beginPath(); heartSub(g, q[0], q[1] + q[4] * 0.36, q[2], q[3]); g.fill();
+          g.beginPath(); heartSub(g, G.cx, G.m + G.dep * 0.36, G.hw, G.hh); g.fill();
           g.fillStyle = C.spongeTop;
-          g.beginPath(); heartSub(g, q[0], q[1], q[2], q[3]); g.fill();
+          g.beginPath(); heartSub(g, G.cx, G.m, G.hw, G.hh); g.fill();
           light(g, w * 0.3, h * 0.25, w * 0.3, 0.45);
           return;
         }
-        for (i = 0; i < G.tiers.length; i++) {
-          t = G.tiers[i];
-          var sd = g.createLinearGradient(t[0] - t[3], 0, t[0] + t[3], 0);
-          sd.addColorStop(0, '#f1cb8c'); sd.addColorStop(0.35, C.sponge); sd.addColorStop(1, '#eec483');
-          g.fillStyle = sd;
-          g.beginPath(); tierSub(g, t[0], t[1], t[2], t[3], t[4]); g.fill();
-          // the filling: a band of cream with a line of jam, around the middle
-          var my = (t[1] + t[2]) / 2 + t[4] * 0.5, bh = Math.max(2, u * 0.016);
-          g.beginPath();
-          g.ellipse(t[0], my - bh / 2, t[3], t[4], 0, 0, Math.PI);
-          g.ellipse(t[0], my + bh / 2, t[3], t[4], 0, Math.PI, 0, true);
-          g.closePath();
-          g.fillStyle = C.filling; g.fill();
-          g.strokeStyle = C.jam; g.lineWidth = bh * 0.4;
-          g.beginPath(); g.ellipse(t[0], my, t[3], t[4], 0, 0, Math.PI); g.stroke();
-          g.fillStyle = C.spongeTop;
-          g.beginPath(); g.ellipse(t[0], t[1], t[3], t[4], 0, 0, TAU); g.fill();
-          light(g, t[0] - t[3] * 0.4, t[1], t[3] * 0.6, 0.4);
-        }
+        var sd = g.createLinearGradient(G.cx - G.rx, 0, G.cx + G.rx, 0);
+        sd.addColorStop(0, '#f1cb8c'); sd.addColorStop(0.35, C.sponge); sd.addColorStop(1, '#eec483');
+        g.fillStyle = sd; g.fillRect(0, 0, w, h);
+        // the filling: a band of cream with a line of jam, around the middle
+        var my = (G.top + G.bot) / 2 + G.ry * 0.5, bh = Math.max(2, u * 0.014);
+        g.beginPath();
+        g.ellipse(G.cx, my - bh / 2, G.rx, G.ry, 0, 0, Math.PI);
+        g.ellipse(G.cx, my + bh / 2, G.rx, G.ry, 0, Math.PI, 0, true);
+        g.closePath();
+        g.fillStyle = C.filling; g.fill();
+        g.strokeStyle = C.jam; g.lineWidth = bh * 0.4;
+        g.beginPath(); g.ellipse(G.cx, my, G.rx, G.ry, 0, 0, Math.PI); g.stroke();
+        g.fillStyle = C.spongeTop;
+        g.beginPath(); g.ellipse(G.cx, G.top, G.rx, G.ry, 0, 0, TAU); g.fill();
+        light(g, G.cx - G.rx * 0.4, G.top, G.rx * 0.6, 0.4);
       },
       over: function (g) {
-        // thin ink lines inside: the front rims of the tops
         Art.ink(g, lw(0.6));
         g.globalAlpha = 0.75;
-        if (G.heart) {
-          g.beginPath(); heartSub(g, G.heart[0], G.heart[1], G.heart[2], G.heart[3]); g.stroke();
-        } else {
-          for (var i = 0; i < G.tiers.length; i++) {
-            var t = G.tiers[i];
-            g.beginPath(); g.ellipse(t[0], t[1], t[3], t[4], 0, 0, Math.PI); g.stroke();
-            if (i) { g.beginPath(); g.ellipse(t[0], t[2], t[3], t[4], 0, 0, Math.PI); g.stroke(); }
-          }
-        }
+        g.beginPath();
+        if (G.heart) heartSub(g, G.cx, G.m, G.hw, G.hh);
+        else g.ellipse(G.cx, G.top, G.rx, G.ry, 0, 0, Math.PI);
+        g.stroke();
         g.globalAlpha = 1;
       }
     });
-    var out = { c: s.c, w: w, h: h };
-    out.clip = function (cg) { cg.beginPath(); cakePath(cg, shape, w, h, s.c.width / w); cg.clip(); };
+    var out = { c: s.c, w: w, h: h, top: G.top, bot: G.bot };
+    out.clip = function (cg) { cg.beginPath(); tierPath(cg, G, s.c.width / w); cg.clip(); };
     return out;
   }
+  // The cake plate: white, a blue line inside its rim.
+  function plate() {
+    var s = paint(0.46 * u, 0.1 * u), w = s.w, h = s.h;
+    piece(s, function (g) { ell(g, w / 2, h * 0.5, w * 0.48, h * 0.36); }, C.plate, C.plateDeep, {
+      ink: 0.9, grain: 0.5,
+      over: function (g) {
+        g.strokeStyle = 'rgba(98,174,214,0.7)'; g.lineWidth = lw(0.6);
+        g.beginPath(); g.ellipse(w / 2, h * 0.5, w * 0.43, h * 0.29, 0, 0, TAU); g.stroke();
+      }
+    });
+    return s;
+  }
+
+  // ---------------------------------------------------------------- kitchen
+  // PLACEHOLDERS (Task 2 repaints them behind this API): simple round shapes.
+  var INGREDIENTS = ['flour', 'sugar', 'egg', 'milk', 'butter'];
+  // the batter's color after each recipe step (1..6)
+  var BATTER = ['#fbf6ec', '#fbf6ec', '#fbf0c8', '#fae6a6', '#fbe8b8', '#f8dc8c'];
+  // an ingredient drawn on g, centered at (x, y), about d across
+  function drawIngredient(g, kind, x, y, d) {
+    var i;
+    if (kind === 'flour') {
+      inked(g, function () {
+        g.beginPath();
+        g.moveTo(x - d * 0.26, y - d * 0.18);
+        g.bezierCurveTo(x - d * 0.4, y + d * 0.1, x - d * 0.38, y + d * 0.42, x, y + d * 0.42);
+        g.bezierCurveTo(x + d * 0.38, y + d * 0.42, x + d * 0.4, y + d * 0.1, x + d * 0.26, y - d * 0.18);
+        g.closePath();
+      }, '#f8f1e2', 0.6);
+      g.fillStyle = PAL.river || '#7fc8ea';
+      g.fillRect(x - d * 0.33, y + d * 0.06, d * 0.66, d * 0.1);
+      inked(g, function () { g.beginPath(); g.ellipse(x, y - d * 0.24, d * 0.2, d * 0.1, 0, 0, TAU); }, '#ffffff', 0.5);
+      inked(g, function () { rrect(g, x - d * 0.13, y - d * 0.2, d * 0.26, d * 0.06, d * 0.03); }, PAL.orange || '#f39a4f', 0.4);
+    } else if (kind === 'sugar') {
+      for (i = 0; i < 3; i++) {
+        var cx = x + (i - 1) * d * 0.24, cy = y + d * 0.16 - (i === 1 ? d * 0.22 : 0);
+        inked(g, function () { rrect(g, cx - d * 0.13, cy - d * 0.13, d * 0.26, d * 0.26, d * 0.06); }, '#ffffff', 0.55);
+        g.fillStyle = 'rgba(150,180,220,0.35)'; g.fillRect(cx + d * 0.03, cy - d * 0.1, d * 0.07, d * 0.2);
+        dot(g, cx - d * 0.05, cy - d * 0.05, d * 0.025, 'rgba(255,255,255,1)');
+      }
+    } else if (kind === 'egg') {
+      inked(g, function () { g.beginPath(); g.ellipse(x, y + d * 0.04, d * 0.28, d * 0.37, 0, 0, TAU); }, '#fff8ec', 0.6);
+      shine(g, x - d * 0.1, y - d * 0.14, d * 0.07);
+    } else if (kind === 'milk') {
+      inked(g, function () {
+        g.beginPath();
+        g.moveTo(x - d * 0.1, y - d * 0.36);
+        g.lineTo(x + d * 0.1, y - d * 0.36);
+        g.lineTo(x + d * 0.1, y - d * 0.2);
+        g.quadraticCurveTo(x + d * 0.26, y - d * 0.12, x + d * 0.26, y + d * 0.04);
+        g.lineTo(x + d * 0.26, y + d * 0.34);
+        g.quadraticCurveTo(x + d * 0.26, y + d * 0.44, x + d * 0.16, y + d * 0.44);
+        g.lineTo(x - d * 0.16, y + d * 0.44);
+        g.quadraticCurveTo(x - d * 0.26, y + d * 0.44, x - d * 0.26, y + d * 0.34);
+        g.lineTo(x - d * 0.26, y + d * 0.04);
+        g.quadraticCurveTo(x - d * 0.26, y - d * 0.12, x - d * 0.1, y - d * 0.2);
+        g.closePath();
+      }, '#ffffff', 0.6);
+      g.fillStyle = PAL.river || '#7fc8ea';
+      g.fillRect(x - d * 0.25, y + d * 0.08, d * 0.5, d * 0.16);
+      inked(g, function () { rrect(g, x - d * 0.12, y - d * 0.44, d * 0.24, d * 0.1, d * 0.03); }, PAL.roof || '#ea8493', 0.45);
+      shine(g, x - d * 0.14, y - d * 0.04, d * 0.05, -1.4);
+    } else if (kind === 'butter') {
+      inked(g, function () { g.beginPath(); g.ellipse(x, y + d * 0.26, d * 0.42, d * 0.13, 0, 0, TAU); }, '#dbeef8', 0.5);
+      inked(g, function () { rrect(g, x - d * 0.3, y - d * 0.12, d * 0.6, d * 0.34, d * 0.06); }, '#f9df72', 0.6);
+      g.fillStyle = '#fdf0b0'; g.fillRect(x - d * 0.26, y - d * 0.09, d * 0.52, d * 0.08);
+    }
+  }
+  function ingredient(kind) {
+    var d = u * 0.13, s = paint(d, d);
+    drawIngredient(s.g, kind, d / 2, d / 2, d);
+    return s;
+  }
+  // The recipe card: 5 picture slots in a row (the egg slot holds two eggs), little
+  // dots between them, and under each picture a star, filled as its step is done.
+  var CARD = [0.62, 0.17];
+  function cardStars(w, h) {
+    var sw = w / 5, y = h * 0.8, r = h * 0.085;
+    return [[sw * 0.5, y], [sw * 1.5, y], [sw * 2.5 - sw * 0.18, y], [sw * 2.5 + sw * 0.18, y], [sw * 3.5, y], [sw * 4.5, y]].map(function (p) { return [p[0], p[1], r]; });
+  }
+  function recipeCardBase() {
+    var s = paint(CARD[0] * u, CARD[1] * u), w = s.w, h = s.h, g = s.g, sw = w / 5, d = h * 0.5, i;
+    piece(s, function (g) { rrect(g, w * 0.01, h * 0.04, w * 0.98, h * 0.92, h * 0.14); }, '#fffaf0', '#e8cfa8', { ink: 1, grain: 0.4 });
+    for (i = 0; i < 5; i++) {
+      var k = INGREDIENTS[i], cx = sw * (i + 0.5), cy = h * 0.38;
+      if (k === 'egg') {
+        drawIngredient(g, 'egg', cx - sw * 0.18, cy, d * 0.8);
+        drawIngredient(g, 'egg', cx + sw * 0.18, cy, d * 0.8);
+      } else drawIngredient(g, k, cx, cy, d);
+      if (i < 4) dot(g, sw * (i + 1), cy, h * 0.025, 'rgba(90,70,60,0.45)');
+    }
+    dot(g, w / 2, h * 0.07, h * 0.05, PAL.roof || '#ea8493');      // the pin
+    return s;
+  }
+  function recipeCard(base, done) {
+    var s = paint(base.w, base.h), g = s.g;
+    g.drawImage(base.c, 0, 0, base.w, base.h);
+    cardStars(base.w, base.h).forEach(function (p, i) {
+      starPath(g, p[0], p[1], p[2], 0);
+      if (i < done) {
+        g.fillStyle = C.gold; g.fill();
+        Art.ink(g, lw(0.6)); g.stroke();
+      } else {
+        g.fillStyle = 'rgba(232,207,168,0.55)'; g.fill();
+        g.strokeStyle = 'rgba(169,105,63,0.45)'; g.lineWidth = lw(0.5); g.stroke();
+      }
+    });
+    return { c: s.c, w: s.w, h: s.h };
+  }
+  // The mixing bowl, seen from the front: the rim's center is at `rim` (CSS px from
+  // the top), its half width `rx`. The batter rises above the rim as it fills.
+  var BOWL = [0.3, 0.24];
+  function bowlParts() {
+    var w = BOWL[0] * u, h = BOWL[1] * u, rim = h * 0.42, rx = w * 0.46, ry = h * 0.08;
+    var back = paint(w, h), front = paint(w, h);
+    piece(back, function (g) { ell(g, w / 2, rim, rx, ry); }, '#b9c4d6', null, { ink: 0.9 });
+    piece(front, function (g) {
+      g.beginPath();
+      g.moveTo(w / 2 - rx, rim);
+      g.ellipse(w / 2, rim, rx, ry, 0, Math.PI, 0, true);
+      g.bezierCurveTo(w / 2 + rx, h * 0.8, w * 0.72, h * 0.96, w / 2, h * 0.96);
+      g.bezierCurveTo(w * 0.28, h * 0.96, w / 2 - rx, h * 0.8, w / 2 - rx, rim);
+      g.closePath();
+    }, '#fdfcf8', C.plateDeep, {
+      ink: 1.1, grain: 0.5,
+      inside: function (g) {
+        g.fillStyle = PAL.river || '#7fc8ea';
+        g.fillRect(0, h * 0.6, w, h * 0.06);
+        spot(g, w * 0.75, h * 0.85, w * 0.35, '98,120,160', 0.25);
+      }
+    });
+    return { back: back, front: front, w: w, h: h, rim: rim, rx: rx, ry: ry };
+  }
+  function bowl(P, fill) {
+    var s = paint(P.w, P.h), g = s.g, w = P.w;
+    g.drawImage(P.back.c, 0, 0, P.w, P.h);
+    if (fill > 0) {
+      var col = BATTER[Math.min(5, fill - 1)], up = P.h * 0.035 * fill;
+      g.beginPath();
+      g.ellipse(w / 2, P.rim, P.rx * 0.95, P.ry * 0.9, 0, 0, Math.PI);
+      g.ellipse(w / 2, P.rim, P.rx * 0.95, P.ry * 0.9 + up, 0, Math.PI, TAU);
+      g.closePath();
+      g.fillStyle = col; g.fill();
+      Art.ink(g, lw(0.6)); g.stroke();
+      light(g, w * 0.42, P.rim - up * 0.6, P.rx * 0.4, 0.5);
+    }
+    g.drawImage(P.front.c, 0, 0, P.w, P.h);
+    return { c: s.c, w: s.w, h: s.h, rim: P.rim, rx: P.rx };
+  }
+  // A wooden spoon, standing up: its tip at the bottom center.
+  function spoon() {
+    var s = paint(0.06 * u, 0.24 * u), w = s.w, h = s.h;
+    piece(s, function (g) {
+      var x0 = w * 0.38, x1 = w * 0.62, r = w * 0.12;
+      g.beginPath();
+      g.ellipse(w / 2, h * 0.86, w * 0.4, h * 0.12, 0, 0, TAU);
+      g.moveTo(x0, h * 0.8);
+      g.lineTo(x0, h * 0.03 + r);
+      g.arc(w / 2, h * 0.03 + r, r, Math.PI, TAU);
+      g.lineTo(x1, h * 0.8);
+      g.closePath();
+    }, C.wood, C.woodDeep, { around: true, ink: 0.9 });
+    return s;
+  }
+  // A round cake pan from the front, bottom centered; full: the batter shows on top.
+  var PAN = { big: 0.25, mid: 0.2, small: 0.15 };
+  function pan(size, full) {
+    var w = PAN[size] * u, m = u * 0.012, ry = w * 0.12, hh = u * 0.06, s = paint(w + 2 * m, hh + 2 * ry + 2 * m);
+    var cx = s.w / 2, top = m + ry, bot = top + hh;
+    piece(s, function (g) { g.beginPath(); tierSub(g, cx, top, bot, w / 2, ry); }, '#dfe4ec', '#9aa6b8', {
+      ink: 1,
+      inside: function (g) { light(g, cx - w * 0.25, top + hh * 0.5, w * 0.3, 0.5); }
+    });
+    piece(s, function (g) { ell(g, cx, top, w / 2 * 0.9, ry * 0.8); }, full ? BATTER[5] : '#8a95a8', null, { ink: 0.6 });
+    return { c: s.c, w: s.w, h: s.h };
+  }
+  // The oven's round window with the cake inside: p 0 batter in its pan, 1 risen
+  // and golden. Its center goes on the oven door's center (0.38 h above the oven's anchor).
+  function ovenCake(p) {
+    var r = 0.3 * u * 0.27 * 0.7 * 0.95, s = paint(2 * r, 2 * r), g = s.g;
+    circle(g, r, r, r);
+    g.save(); g.clip();
+    g.fillStyle = '#f7a94e'; g.fillRect(0, 0, 2 * r, 2 * r);
+    spot(g, r, r * 1.2, r, '255,232,150', 0.95);
+    var top = r * (1.25 - 0.55 * p), cw = r * 0.62;
+    var c0 = [251, 232, 184], c1 = [233, 166, 74], col = 'rgb(' + c0.map(function (v, i) { return Math.round(v + (c1[i] - v) * p); }).join(',') + ')';
+    g.beginPath();
+    g.moveTo(r - cw, r * 1.4);
+    g.lineTo(r - cw, top + r * 0.12);
+    g.quadraticCurveTo(r, top - r * 0.25 * p, r + cw, top + r * 0.12);
+    g.lineTo(r + cw, r * 1.4);
+    g.closePath();
+    g.fillStyle = col; g.fill();
+    Art.ink(g, lw(0.6)); g.stroke();
+    g.fillStyle = '#9aa6b8'; g.fillRect(r - cw * 1.1, r * 1.38, cw * 2.2, r * 0.18);
+    g.restore();
+    return { c: s.c, w: s.w, h: s.h };
+  }
+
   // A dab of piped cream: a round rosette, a deeper edge, a pencil swirl and a
   // gloss. Piled up along a stroke the edges make a piped rope.
   function creamStamp(color) {
@@ -831,9 +1039,20 @@
       ink: 1.1, grain: 0.35,
       inside: function (g) { spot(g, r * 1.3, r * 1.5, r * 1.1, '246,207,211', 0.5); }
     });
-    if (p[0] === 'shape') {
-      var b = S.cake[p[1]], k = (r * 1.3) / Math.max(b.w, b.h);
-      g.drawImage(b.c, r - b.w * k / 2, r - b.h * k / 2, b.w * k, b.h * k);
+    if (p[0] === 'tiers') {
+      // a stack of 1, 2 or 3 tiers (one tier is the heart)
+      var n = +p[1], list = [], i, H = 0, Wd = 0;
+      for (i = 0; i < n; i++) list.push(S.tier[(n === 1 ? 'heart' : 'round') + ':' + TIERS[i]]);
+      for (i = 0; i < n; i++) { Wd = Math.max(Wd, list[i].w); H += i < n - 1 ? list[i].bot - list[i].top : list[i].bot; }
+      H += list[0].h - list[0].bot;
+      var k = (r * 1.3) / Math.max(Wd, H), y = r + H * k / 2 - (list[0].h - list[0].bot) * k;
+      for (i = 0; i < n; i++) {
+        var t = list[i];
+        g.drawImage(t.c, r - t.w * k / 2, y - t.bot * k, t.w * k, t.h * k);
+        y -= (t.bot - t.top) * k;
+      }
+    } else if (p[0] === 'shelf') {
+      drawIngredient(g, p[1], r, r, r * 1.25);
     } else if (p[0] === 'cream') {
       drawCreamPot(g, r, p[1]);
     } else if (p[0] === 'top') {
@@ -848,16 +1067,25 @@
   // ------------------------------------------------------------------ build
   function build(size, ratio) {
     u = size; dpr = ratio; seed = 1;
-    S = { sprite: {}, cake: {}, cream: {}, top: {}, icon: {} };
+    S = { sprite: {}, tier: {}, cream: {}, top: {}, icon: {}, ing: {}, card: [], bowl: [], pan: {}, oven: [] };
     S.sprite.counter = counter();
     S.sprite.oven = oven();
     S.sprite.stool = stool();
     S.sprite.bell = bell();
     S.sprite.wishBubble = wishBubble();
-    SHAPES.forEach(function (k) { S.cake[k] = cakeBase(k); });
+    S.sprite.plate = plate();
+    SHAPES.forEach(function (sh) { TIERS.forEach(function (k) { S.tier[sh + ':' + k] = tier(k, sh); }); });
     CREAMS.forEach(function (k) { S.cream[k] = creamStamp(k); });
     TOPPINGS.forEach(function (k) { S.top[k] = topping(k); });
-    SHAPES.forEach(function (k) { S.icon['shape:' + k] = icon('shape:' + k); });
+    INGREDIENTS.forEach(function (k) { S.ing[k] = ingredient(k); });
+    var cb = recipeCardBase(), bp = bowlParts(), i;
+    for (i = 0; i <= 6; i++) S.card.push(recipeCard(cb, i));
+    for (i = 0; i <= 6; i++) S.bowl.push(bowl(bp, i));
+    S.spoon = spoon();
+    TIERS.forEach(function (k) { S.pan[k] = pan(k, false); S.pan[k + ':full'] = pan(k, true); });
+    for (i = 0; i < 6; i++) S.oven.push(ovenCake(i / 5));
+    [1, 2, 3].forEach(function (n) { S.icon['tiers:' + n] = icon('tiers:' + n); });
+    INGREDIENTS.forEach(function (k) { S.icon['shelf:' + k] = icon('shelf:' + k); });
     CREAMS.forEach(function (k) { S.icon['cream:' + k] = icon('cream:' + k); });
     TOPPINGS.forEach(function (k) { S.icon['top:' + k] = icon('top:' + k); });
     S.icon.bell = icon('bell');
@@ -866,12 +1094,18 @@
   function need() { if (!S) build(u, Math.min(2, window.devicePixelRatio || 1)); return S; }
 
   window.Bakery = {
-    COUNTER: COUNTER, SHAPES: SHAPES, CREAMS: CREAMS, TOPPINGS: TOPPINGS,
+    COUNTER: COUNTER, SHAPES: SHAPES, TIERS: TIERS, INGREDIENTS: INGREDIENTS, CREAMS: CREAMS, TOPPINGS: TOPPINGS,
     build: build,
     room: function (W, H) { need(); return room(W, H); },
     windowRect: windowRect,
     sprite: function (kind) { return need().sprite[kind]; },
-    cakeBase: function (shape) { return need().cake[shape]; },
+    tier: function (size, shape) { return need().tier[(shape || 'round') + ':' + size]; },
+    ingredient: function (kind) { return need().ing[kind]; },
+    recipeCard: function (done) { return need().card[Math.max(0, Math.min(6, done | 0))]; },
+    bowl: function (fill) { return need().bowl[Math.max(0, Math.min(6, fill | 0))]; },
+    spoon: function () { return need().spoon; },
+    pan: function (size, full) { return need().pan[size + (full ? ':full' : '')]; },
+    ovenCake: function (p) { return need().oven[Math.max(0, Math.min(5, Math.round(p * 5)))]; },
     creamStamp: function (color) { return need().cream[color]; },
     topping: function (kind) { return need().top[kind]; },
     icon: function (id) { return need().icon[id]; }

@@ -165,18 +165,25 @@ The core switches scenes with a short fade, about 0.4 s.
 The loop repeats until she leaves through the door (home button):
 
 1. **A friend walks in** and sits at the counter, with a picture bubble of a wish, for example a strawberry. It's a hint, not a test. Friends come in turns: husky, Pagi, mouse, lizard.
-2. **Pick a cake:** round, heart or tall, in 3–4 pastel colors. That's at most 6 big buttons. Bongo slides it out of the oven, with a "ding".
+2. **Bake the cake** (Bakery 2, 2026-12-06):
+   - **How tall:** three big buttons show a stack of 1, 2 or 3 round cakes. One tier is a heart.
+   - **The recipe:** a picture card hangs over the window: flour, sugar, two eggs, milk, butter. The same five are big buttons on the shelf below the counter, and only the next one glows. A tap on it flies it into the bowl with its own sound, the batter grows and the card's star fills. A tap on another one only wiggles it while the right one pulses: no fail sound, nothing lost.
+   - **Stir:** circle a finger in the bowl. The spoon follows, the batter swirls, and a ring fills after about 2.5 turns. A finger that just holds fills it too, in about 7 s.
+   - **Pour:** the pans (one per tier) pop up on the counter. A tap on the bowl pours the batter into each one.
+   - **Bake:** Bongo puts the pans in the oven, and the cake rises and turns golden in its window. Then a "ding", and the oven glows and bobs. A tap on the oven takes the cake out. If she waits, it stays golden: it never burns.
+   - **Stack:** the tiers drop onto the plate, biggest first, each with a bounce and a thump.
+   - Every step that waits for a tap shows the soft tap hint after 4 s. The whole cake takes about 60–90 s.
 3. **Decorate:** the main part, with no time limit.
-   - Swipe to spread cream in the chosen color.
-   - Tap to drop toppings where the finger is: strawberries, chocolate drops, sprinkles, flowers, stars, candles.
+   - Swipe to spread cream in the chosen color. Each tier has its own cream: a stroke stays on the tier it started on.
+   - Tap to drop toppings where the finger is, on the tier under it: strawberries, chocolate drops, sprinkles, flowers, stars, candles. At most 80 on the whole cake.
    - Everything sticks where it's put, with plops, sparkles and a little bounce.
    - The toppings shelf shows 6–8 big icons.
-4. **Serve:** tap the bell. Bongo carries the cake over, and the friend eats it with crumbs and a happy wiggle, then gives stars (3).
-   - If the wish topping is on the cake: +2 stars, confetti and "Bravissima!".
+4. **Serve:** tap the friend or the big give button. Bongo carries the whole stack over, and the friend eats it with crumbs and a happy wiggle, then gives stars (3).
+   - If the wish topping is on the cake, on any tier: +2 stars, confetti and "Bravissima!".
    - Every cake is loved.
 5. The next friend comes in.
 
-The finished cakes appear small in the bakery window, the last 6. It's optional, and skipped if it costs too much.
+The finished cakes appear small in the bakery window, the last 6, each drawn as its stack of tiers.
 
 ### The bubble pond
 
