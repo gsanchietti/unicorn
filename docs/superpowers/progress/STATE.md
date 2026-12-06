@@ -1,6 +1,6 @@
 # Fairy town: where the work stands
 
-Updated 2026-12-02.
+Updated 2026-12-06.
 
 ## Done (branch `town`, preview at https://gsanchietti.github.io/unicorn/next/)
 
@@ -15,7 +15,8 @@ Updated 2026-12-02.
 | 5. Physics extras (Matter.js jar, squishy clouds, bumping bubbles) | `plans/2026-11-25-fairy-town-step5-physics.md` | Published |
 | 6. The house: hide and seek | `plans/2026-11-25-fairy-town-step6-house.md` | Published |
 | Pagi and the bee on the street | (spec gap fix) | Published |
-| 7. Painting the wall | `plans/2026-12-01-fairy-town-step7-painting.md` | Published (`bella-next-10`, main `ff09c2a`) |
+| 7. Painting the wall | `plans/2026-12-01-fairy-town-step7-painting.md` | Published |
+| Owner tweaks: street jump, house sign, shuffled furniture + quicker hiding, full-screen button | `plans/2026-12-06-owner-tweaks.md` | Published (`bella-next-11`, main `d4ba984`) |
 
 `cd tests && npm test` passed 140 of 140 at step 5. The full suite takes over 10 minutes. The live game (`/`, `bella-v4`) is unchanged.
 
