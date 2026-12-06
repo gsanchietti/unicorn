@@ -41,6 +41,7 @@
  *                                spoon, the swirl and the ring; pour: the bowl over the
  *                                pans; bake: the full pans going into the oven (T.carry)
  *   Kitchen.drawWall(g)          the recipe card, hung over the window (recipe, stir)
+ *   Kitchen.card() -> 0..1       how far the card has slid down (0 hidden; reset() hides it)
  *   Kitchen.buttons() -> [{id: 'shelf:<kind>', x, y, r}]   the shelf, in card order
  *   Kitchen.rects() -> {bowl, oven, card, shelf: {kind: {x, y, w, h}}}   on screen now
  *   Kitchen.hit(x, y) -> 'shelf:<kind>'|'bowl'|'oven'|null
@@ -84,7 +85,7 @@
   function reset(tiers) {
     K.tiers = clamp(tiers | 0, 1, 3);
     K.done = 0; K.landed = 0; K.stir = 0; K.spin = 0; K.spoonA = -Math.PI / 2;
-    K.flyers = []; K.wig = {}; K.pulse = 9; K.pour = -1; K.poured = 0; K.rise = 0; K.pops = [];
+    K.flyers = []; K.wig = {}; K.pulse = 9; K.pour = -1; K.poured = 0; K.rise = 0; K.pops = []; K.card = 0;
     layPans();
   }
   function next() { return K.done < RECIPE.length ? RECIPE[K.done] : null; }
@@ -352,7 +353,7 @@
   window.Kitchen = {
     RECIPE: RECIPE, KINDS: KINDS, T: T, GOAL: GOAL,
     reset: reset, next: next, add: add, wiggle: wiggle,
-    done: function () { return K.done; }, allIn: allIn,
+    done: function () { return K.done; }, allIn: allIn, card: function () { return K.card; },
     stirAdd: stirAdd, stirDone: stirDone, stirP: stirP,
     spoon: function (a) { K.spoonA = a; },
     startPour: startPour, startedPour: function () { return K.pour >= 0; }, pourDone: pourDone,

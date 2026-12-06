@@ -1115,6 +1115,35 @@ each('holding still in stir still finishes', async ({ page }) => {
   assert.ok(s <= 8.5, 'held still: done in ' + s.toFixed(1) + ' s');
 });
 
+each('a finger held from the butter tap stirs', async ({ page }) => {
+  await playBakery(page);
+  await tapButton(page, 'tiers:1');
+  await waitFor(page, () => window.__bella.bakery.st.mode === 'recipe');
+  for (const k of ['flour', 'sugar', 'egg', 'egg', 'milk']) await tapShelf(page, k);
+  const b = await ev(page, () => window.__bella.bakery.buttons().find((q) => q.id === 'shelf:butter'));
+  await page.mouse.move(b.x, b.y);
+  await page.mouse.down();                  // tap the butter and keep holding
+  await waitFor(page, () => window.__bella.bakery.st.mode === 'stir', 5000);
+  await hold(page, 1500);
+  const s = (await bk(page)).stir;
+  assert.ok(s > 0.1, 'the held finger stirs: ' + s);
+  await waitFor(page, () => window.__bella.bakery.st.mode === 'pour', 9000);
+  await page.mouse.up();
+});
+
+each('the recipe card starts hidden after leaving mid-recipe', async ({ page }) => {
+  await playBakery(page);
+  await tapButton(page, 'tiers:2');
+  await waitFor(page, () => window.__bella.bakery.st.mode === 'recipe');
+  await hold(page, 600);                    // the card is down
+  await ev(page, () => window.__bella.goHome());
+  await waitFor(page, () => window.__bella.scene() === 'street');
+  await hold(page, 600);
+  await ev(page, () => window.__bella.street.enter('bakery'));
+  await waitFor(page, () => window.__bella.scene() === 'bakery' && window.__bella.bakery.st.mode === 'arrive', 10000);
+  assert.strictEqual(await ev(page, () => window.Kitchen.card()), 0);
+});
+
 each('the oven waits and never burns', async ({ page }) => {
   await toPour(page, 2);
   const s0 = await starTotal(page);

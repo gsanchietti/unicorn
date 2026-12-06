@@ -24,7 +24,8 @@
  *             When all six are in -> stir
  *   stir      the spoon follows a finger circling the bowl; the ring fills with the
  *             angle swept (Kitchen.GOAL, 2.5 turns), a held finger fills it in 7 s
- *             (HOLD_S), each down adds 5 % (STIR_TAP). 'stir' at most every 0.3 s -> pour
+ *             (HOLD_S), each down adds 5 % (STIR_TAP); a finger still down from the
+ *             last shelf tap counts too. 'stir' at most every 0.3 s -> pour
  *   pour      the pans pop up on the counter and the bowl rises; a tap on the bowl
  *             pours into each pan in turn (Kitchen.T.pour each) -> bake
  *   bake      Bongo puts the pans in the oven (Kitchen.T.carry), the cake rises and
@@ -164,6 +165,7 @@
   var cues = {};               // things that happen once per cake: ding, chebuona, paid
   var strokes = new Map();     // pointer id -> {x, y, color, tier}
   var stirring = new Map();    // pointer id -> its angle around the bowl (or null)
+  var fingers = new Map();     // pointer id -> {x, y} of every finger down now
   var spoonA = -Math.PI / 2, lastStir = -1;
   var lastSquish = -1, munchT = 0, crumbT = 0;
   var ovenOpen = 0, bellRing = 0, wishK = 0;
@@ -568,6 +570,8 @@
   }
   function stirSound() { if (t - lastStir >= 0.3) { lastStir = t; snd('stir'); } }
   function pointer(type, p) {
+    if (type === 'up') fingers.delete(p.id);
+    else if (type === 'down' || fingers.has(p.id)) fingers.set(p.id, { x: p.x, y: p.y });
     if (type === 'down') {
       idle = 0; st.hint = false;
       var b = buttonAt(p.x, p.y);
@@ -719,7 +723,11 @@
     } else if (st.mode === 'tiers' || st.mode === 'recipe') {
       wishK = Math.min(1, wishK + dt / 0.3);
       walkBongo(dt, L.bongoX);
-      if (st.mode === 'recipe' && Kitchen.allIn()) setMode('stir');
+      if (st.mode === 'recipe' && Kitchen.allIn()) {
+        setMode('stir');
+        // a finger still down (the butter tap, held) stirs too: it holds, and circles if it moves
+        fingers.forEach(function (q, id) { stirring.set(id, bowlAngle(q.x, q.y)); });
+      }
     } else if (st.mode === 'stir') {
       walkBongo(dt, L.bongoX);
       if (stirring.size) {                    // a held finger stirs too, slowly
@@ -808,7 +816,7 @@
   function drawBongo(g) {
     var y = L.ctY + L.u * 0.06;
     bpose.t = t; bpose.walk = bo.walk; bpose.stride = bo.stride; bpose.carry = bo.carry;
-    bpose.face = reduced ? 0 : (st.mode === 'decorate' || st.mode === 'pick' ? undefined : 0);
+    bpose.face = reduced ? 0 : (st.mode === 'decorate' ? undefined : 0);
     if (CHR.drawBongo) {
       var k = L.bongoH / (CHR.BONGO_H || BONGO_H);
       g.save();
@@ -1189,7 +1197,7 @@
       startVisit();
     },
     exit: function () {
-      strokes.clear(); stirring.clear();
+      strokes.clear(); stirring.clear(); fingers.clear();
       parts.length = 0; flying.length = 0;
       tiers = [];
       st.shape = null; st.toppings = []; st.tiers = 0; st.ovenReady = false;
