@@ -64,7 +64,7 @@ html, body {
 }
 body.playing #title { opacity: 0; }
 
-#mute, #home {
+#mute, #home, #fullscreen {
   position: fixed;
   top: max(12px, env(safe-area-inset-top));
   right: max(12px, env(safe-area-inset-right));
@@ -94,6 +94,28 @@ body.has-home #home { display: block; }
 #home svg { width: 100%; height: 100%; fill: none; stroke: #2b2230; stroke-width: 3.5; stroke-linecap: round; stroke-linejoin: round; }
 #home .fill { fill: #ea8493; stroke: #2b2230; }
 #home:focus-visible { outline: 4px solid #f28d40; outline-offset: 3px; }
+
+/* Full screen: the home button's size, only while the Fullscreen API is there and
+   the page isn't in full screen (the core sets body.can-fullscreen). On the start
+   page it sits under the mute button (clear of the name); in the other scenes left
+   of the home button, in the top band the scenes keep for the buttons (on a narrow
+   portrait phone it can cover the end of a star row; it shows there only when full
+   screen was refused). */
+#fullscreen {
+  right: calc(max(12px, env(safe-area-inset-right)) + 6px);
+  top: calc(max(12px, env(safe-area-inset-top)) + 78px);
+  width: 56px;
+  height: 56px;
+  padding: 10px;
+  display: none;
+}
+body.can-fullscreen #fullscreen { display: block; }
+body.has-home #fullscreen {
+  right: calc(max(12px, env(safe-area-inset-right)) + 144px);
+  top: calc(max(12px, env(safe-area-inset-top)) + 6px);
+}
+#fullscreen svg { width: 100%; height: 100%; fill: none; stroke: #2b2230; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+#fullscreen:focus-visible { outline: 4px solid #f28d40; outline-offset: 3px; }
 
 #mute svg {
   width: 100%;

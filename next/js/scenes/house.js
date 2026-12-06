@@ -14,13 +14,18 @@
  * 'star', 'fanfare', 'say' 'trovato' at most every 3 s / 'cucu' at most every
  * 6 s, when a friend starts to peek / 'bravissima').
  *
+ * The furniture: the 8 pieces go to the layout's 8 slots in a random order,
+ * shuffled on every enter() and at every new round (never the same order twice in
+ * a row); at a new round each piece moves while the friends run back to hide,
+ * with a soft poof of sparkles.
+ *
  * Modes (st.mode), one round:
  *   hide   the friends run from Bella (or from the door, on enter) to random
- *          distinct places (1.2 s, 'scurry') -> seek
+ *          distinct places (T.hide = 0.7 s, 'scurry') -> seek
  *   seek   every 0.8..1.5 s, when nobody peeks or runs, one unfound hidden friend
  *          starts to peek ('rustle', the place wiggles a little, "Cucù!"): it rises
  *          0.6 of its hiding height. Its peekT counts up; at peekT >= st.wait it
- *          scurries to a free place ('scurry', 'giggle', 0.9 s, drawn over
+ *          scurries to a free place ('scurry', 'giggle', T.scurry = 0.6 s, drawn over
  *          everything) and stops peeking; st.inRow = 0.
  *          A tap on a place wiggles it ('rustle'). A friend hiding there, peeking or
  *          not, is found (also in the first 0.25 s of its scurry, from the place it
@@ -36,9 +41,9 @@
  *
  * Layout (CSS px; resize()):
  *   u = min(M, 0.9 H), the size unit: House.build(u, DPR); House.room(W, H)
- *   rows   one row of 8 places when W / H > 1.5, at 0.64 H; else two rows of 4, at
- *          0.46 H (curtain, sofa, wardrobe, plant: against the wall) and 0.7 H
- *          (basket, table, armchair, toybox). Each row spans the width (8 px
+ *   rows   one row of 8 slots when W / H > 1.5, at 0.64 H; else two rows of 4 slots,
+ *          at 0.46 H and 0.7 H; which piece sits in which slot is shuffled (see
+ *          above), back row first in the draw order. Each row spans the width (8 px
  *          margins); each place is scaled by k = min(1, 0.94 slot width / w,
  *          room above / h) (room above: the row's y - max(70, 0.08 H) for the back
  *          row, 1.25 x the gap between the rows for the front row).
@@ -65,6 +70,7 @@
  *               there) or null; state 'hidden'|'peek'|'scurry'|null
  *   peek(id)    that place's hiding friend starts to peek now (any other peeker
  *               hides again); true when it took
+ *   layout()    the pieces' kinds in slot order now (back row, then front row)
  *   friendH(), octoH()   the friend and octopus sizes Friends has cached now
  */
 (function () {
@@ -76,9 +82,10 @@
 
   var KINDS = ['husky', 'pagi', 'mouse', 'lizard', 'octopus'];
   var SPOTS = House.SPOTS;
-  var ROWS2 = [[1, 0, 3, 4], [2, 5, 6, 7]];          // indices into SPOTS: back row, front row
-  var ROW1 = [[1, 2, 0, 5, 3, 6, 4, 7]];
-  var T = { hide: 1.2, scurry: 0.9, grace: 0.25, pop: 0.35, join: 0.6, party: 3, rise: 0.25 };
+  // order[j] = the index into SPOTS of the piece in slot j: two rows, slots 0..3 at
+  // the back and 4..7 in front, or one row of 8. Shuffled on enter and every round.
+  var order = [1, 0, 3, 4, 2, 5, 6, 7];
+  var T = { hide: 0.7, scurry: 0.6, grace: 0.25, pop: 0.35, join: 0.6, party: 3, rise: 0.25 };
   var WAIT0 = 5, WAIT_MIN = 2.5, WAIT_STEP = 0.5, PEEK_UP = 0.6, OCTO_K = 0.85;
   var FOOT = 1050;          // rig y of Bella's hooves at rest (Characters.H = 1100)
 
@@ -111,7 +118,7 @@
 
   // ----------------------------------------------------------------- layout
   function layout() {
-    var u = L.u, rows = W / H > 1.5 ? ROW1 : ROWS2, top = Math.max(70, 0.08 * H);
+    var u = L.u, rows = W / H > 1.5 ? [order] : [order.slice(0, 4), order.slice(4)], top = Math.max(70, 0.08 * H);
     var ys = rows.length === 1 ? [0.64 * H] : [0.46 * H, 0.7 * H];
     rows.forEach(function (row, ri) {
       var n = row.length, slotW = (W - 16) / n;
@@ -123,6 +130,7 @@
         sp.cx = sp.x + a.hide.x * k;
         sp.cy = sp.y + (a.hide.y - 0.6 * a.hide.h) * k;
         sp.r = clamp(0.5 * Math.max(w * k, 1.6 * a.hide.h * k), 0.075 * M, slotW / 2);
+        sp.cx = clamp(sp.cx, sp.r + 2, W - sp.r - 2);     // an off-center hide in an end slot
         sp.cy = clamp(sp.cy, sp.r + 2, H - sp.r - 2);
         var bw = Math.max(w * k, 0.14 * M), bh = Math.max(h * k, 0.14 * M);
         sp.box = { x: sp.x - bw / 2, y: sp.y - bh, w: bw, h: bh };
@@ -181,9 +189,23 @@
     for (var i = a.length - 1; i > 0; i--) { var j = (Math.random() * (i + 1)) | 0, x = a[i]; a[i] = a[j]; a[j] = x; }
     return a;
   }
+  // The pieces to the slots in a new random order (never the same as now). With poof,
+  // a soft puff of sparkles on each piece where it lands.
+  function shuffleFurniture(poof) {
+    var old = order.join(), n = 0;
+    do { shuffle(order); } while (order.join() === old && ++n < 10);
+    layout();
+    if (!poof) return;
+    for (var i = 0; i < spots.length; i++) {
+      var sp = spots[i], b = sp.box;
+      sp.wig = 0;
+      sparkle(sp.x, b.y + b.h * 0.55, 5);
+    }
+  }
   // A new round: everyone runs from where they are (the door on enter, else their
-  // place in the line) to random distinct places.
+  // place in the line) to random distinct places; the furniture is shuffled first.
   function startRound(fromDoor) {
+    shuffleFurniture(!fromDoor);
     var order = shuffle(SPOTS.map(function (k, i) { return i; }));
     friends.forEach(function (f, i) {
       f.start = fromDoor ? { kind: 'door' } : { kind: 'slot', i: f.slot >= 0 ? f.slot : i };
@@ -375,7 +397,7 @@
     g.restore();
   }
   function drawSpots(g) {
-    for (var i = 0; i < spots.length; i++) drawSpot(g, spots[i]);
+    for (var j = 0; j < order.length; j++) drawSpot(g, spots[order[j]]);   // back row first
   }
   function drawSpot(g, sp) {
     var a = House.spot(sp.kind), k = sp.k, rot = 0;
@@ -577,6 +599,7 @@
       }
       return false;
     },
+    layout: function () { return order.map(function (i) { return SPOTS[i]; }); },
     friendH: function () { return Friends.built().h; },
     octoH: function () { return Friends.built().octoH; }
   };
